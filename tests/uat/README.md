@@ -33,6 +33,8 @@ A plain `python -m pytest` does not run these tests.
 | STF-04 | An absent patient can be marked no-show |
 | STF-05 | The display screen shows the called token and counter, not the name |
 | STF-06 | Staff can schedule an appointment request |
+| STF-07 | New appointment requests appear on staff and admin dashboards without a reload |
+| STF-08 | The serving officer sees a returning patient's earlier visit notes |
 | AUTH-01 | A wrong password is refused |
 | AUTH-02 | Admin, manager and OPD staff land on their own dashboards |
 | AUTH-03 | Signing out ends the session |

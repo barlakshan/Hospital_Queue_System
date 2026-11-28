@@ -39,17 +39,21 @@
         <td><strong>{{ customer.full_name }}</strong></td>
         <td>{{ customer.mobile }}</td>
         <td>
-          {% if customer.condition_summary %}
-            {{ customer.condition_summary }}
-          {% else %}
-            <span style="color:#888;">No summary recorded</span>
-          {% endif %}
           {% set note = latest_notes.get(customer.id) %}
           {% if note %}
-          <div class="text-muted" style="font-size:11px;margin-top:4px;">
-            Latest visit note ({{ note.service_type.name }}, {{ note.queue_date }}): {{ note.condition_summary }}
+          <div style="margin-bottom:8px;">
+            <div class="text-muted" style="font-size:11px;">Latest visit note ({{ note.service_type.name }}, {{ note.queue_date }})</div>
+            {{ note.condition_summary }}
           </div>
           {% endif %}
+          <form method="post" action="{{ url_for('admin_view.update_customer_summary', customer_id=customer.id) }}">
+            <input type="hidden" name="page" value="{{ pagination.page }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <textarea name="condition_summary" class="pb-form-control" rows="2" maxlength="500"
+                      aria-label="Patient summary for {{ customer.full_name }}"
+                      placeholder="No summary recorded">{{ customer.condition_summary or '' }}</textarea>
+            <button type="submit" class="btn-pb-outline" style="margin-top:6px;">Save summary</button>
+          </form>
         </td>
         <td>{{ customer.created_at|localtime('%Y-%m-%d') if customer.created_at else '-' }}</td>
       </tr>

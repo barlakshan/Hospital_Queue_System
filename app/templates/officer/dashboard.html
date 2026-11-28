@@ -28,7 +28,7 @@
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
       <thead><tr><th>Patient</th><th>Mobile</th><th>Department / service</th><th>Location</th><th>Requested</th><th>Status</th></tr></thead>
-      <tbody>
+      <tbody id="appointment-rows">
         {% for appointment in appointment_requests %}
         <tr>
           <td><strong>{{ appointment.full_name }}</strong></td>

@@ -789,19 +789,23 @@ def customers():
 @audit_action("update_customer_summary")
 def update_customer_summary(customer_id):
     customer = db.get_or_404(Customer, customer_id)
+    # Return to the same page and search the admin saved from.
+    back = url_for("admin_view.customers",
+                   page=request.form.get("page", type=int),
+                   q=request.form.get("q", "").strip()[:80] or None)
     review_comments = request.form.get("review_comments")
     if review_comments is not None:
         review_comments = review_comments.strip()
     if review_comments is not None and len(review_comments) > 2000:
         flash("Review comments must be 2,000 characters or fewer.", "danger")
-        return redirect(url_for("admin_view.customers"))
+        return redirect(back)
 
     condition_summary = request.form.get("condition_summary")
     if condition_summary is not None:
         condition_summary = condition_summary.strip()
     if condition_summary is not None and len(condition_summary) > 500:
         flash("Condition summary must be 500 characters or fewer.", "danger")
-        return redirect(url_for("admin_view.customers"))
+        return redirect(back)
 
     if review_comments is not None:
         customer.review_comments = review_comments or None
@@ -809,7 +813,7 @@ def update_customer_summary(customer_id):
         customer.condition_summary = condition_summary or None
     db.session.commit()
     flash("Patient summary updated.", "success")
-    return redirect(url_for("admin_view.customers"))
+    return redirect(back)
 
 
 def _xlsx_response(workbook, filename):

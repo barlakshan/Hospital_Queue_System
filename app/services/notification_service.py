@@ -6,6 +6,8 @@ from app.utils.timeutil import local_today
 
 logger = logging.getLogger(__name__)
 
+HISTORY_LIMIT = 10
+
 
 def build_display_state(branch) -> dict:
     """Public queue state for a location. The REST endpoint and the live
@@ -47,6 +49,35 @@ def build_display_state(branch) -> dict:
     }
 
 
+def patient_history(token) -> dict:
+    """The patient's standing summary and earlier completed visits.
+
+    Patients are identified by mobile number, which relatives may share, so
+    each visit carries the name given at the time.
+    """
+    query = QueueToken.query.filter(
+        QueueToken.customer_id == token.customer_id,
+        QueueToken.id != token.id,
+        QueueToken.status == TokenStatus.COMPLETED,
+    )
+    visits = (query
+              .order_by(QueueToken.queue_date.desc(), QueueToken.id.desc())
+              .limit(HISTORY_LIMIT).all())
+    current_name = token.display_name.strip().casefold()
+    return {
+        "summary": token.customer.condition_summary,
+        "total":   query.count(),
+        "visits": [{
+            "date":       v.queue_date.isoformat(),
+            "service":    v.service_type.name,
+            "location":   v.branch.name,
+            "name":       v.display_name,
+            "other_name": v.display_name.strip().casefold() != current_name,
+            "note":       v.condition_summary,
+        } for v in visits],
+    }
+
+
 def serving_payload(token) -> dict:
     """What the staff console needs to show the patient being served."""
     return {
@@ -59,6 +90,7 @@ def serving_payload(token) -> dict:
         "priority_reason": token.priority_reason.value,
         "counter":         token.counter.label if token.counter else None,
         "counter_id":      token.counter_id,
+        "history":         patient_history(token),
     }
 
 
@@ -76,3 +108,16 @@ def push_queue_update(branch_id: int):
                      branch_id, payload["waiting_count"])
     except Exception:
         logger.exception("push_queue_update failed")
+
+
+def push_appointments_changed(branch_id: int):
+    """Tell signed-in dashboards that a location's appointment requests changed.
+
+    The event carries no patient data: each dashboard reloads its own table,
+    so the usual page permissions decide what it may show.
+    """
+    try:
+        socketio.emit("appointments_changed", {"branch_id": branch_id},
+                      to=[f"staff_branch_{branch_id}", "admins"])
+    except Exception:
+        logger.exception("push_appointments_changed failed")

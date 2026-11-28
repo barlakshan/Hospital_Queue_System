@@ -41,11 +41,13 @@
 <script>
   document.getElementById('appointment-form').addEventListener('submit', async event => {
     event.preventDefault();
+    // currentTarget is cleared once the handler awaits, so keep the form.
+    const form = event.currentTarget;
     const button = document.getElementById('submit-btn');
     const message = document.getElementById('request-message');
     button.disabled = true;
     message.textContent = 'Sending request…';
-    const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const data = Object.fromEntries(new FormData(form).entries());
     data.branch_id = Number(data.branch_id);
     data.service_type_id = Number(data.service_type_id);
     try {
@@ -60,8 +62,11 @@
         button.disabled = false;
         return;
       }
-      event.currentTarget.reset();
-      message.textContent = `Your ${result.service} appointment request was sent. The hospital will contact you.`;
+      form.reset();
+      message.textContent = result.existing
+        ? `You already have a ${result.service} request waiting for a reply. The hospital will contact you.`
+        : `Your ${result.service} appointment request was sent. The hospital will contact you.`;
+      button.disabled = false;
     } catch {
       message.textContent = 'Network error — please try again.';
       button.disabled = false;

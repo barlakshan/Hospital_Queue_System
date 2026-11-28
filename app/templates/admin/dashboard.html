@@ -121,7 +121,7 @@
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
       <thead><tr><th>Patient</th><th>Mobile</th><th>Specialty</th><th>Location</th><th>Requested</th><th>Status</th></tr></thead>
-      <tbody>
+      <tbody id="appointment-rows">
         {% for appointment in appointment_requests %}
         <tr>
           <td><strong>{{ appointment.full_name }}</strong></td>
@@ -232,6 +232,9 @@
       x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } }
     }
   };
+  if (typeof io === 'function') {
+    AppointmentsLive.watch(io({ transports: ['websocket', 'polling'] }));
+  }
   new Chart(document.getElementById('weekly-chart'), {
     type: 'line',
     data: {

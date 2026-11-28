@@ -296,6 +296,28 @@ def test_appointment_request_lifecycle(app, client):
         assert appointment.status == "scheduled"
         assert appointment.handled_by == ids["opd@x.com"]
 
+    # A scheduled appointment does not stop the patient booking the next one.
+    follow_up = client.post("/api/queue/appointments", json=body)
+    assert follow_up.status_code == 201
+    assert follow_up.get_json()["request_id"] != request_id
+
+
+def test_returning_patient_history_is_shown_to_the_serving_officer(app, client):
+    ids = seed(app)
+    register(client, ids, mobile="0771111111")
+    login(client, "opd@x.com")
+    first = client.post("/api/queue/call-next", json={}).get_json()
+    assert first["history"] == {"summary": None, "total": 0, "visits": []}
+    client.post(f"/api/queue/token/{first['token_id']}/complete",
+                json={"condition_summary": "Fever, advised rest"})
+
+    again = register(client, ids, mobile="0771111111")
+    assert again.status_code == 201
+    second = client.post("/api/queue/call-next", json={}).get_json()
+    assert second["history"]["total"] == 1
+    assert second["history"]["visits"][0]["note"] == "Fever, advised rest"
+    assert client.get("/api/queue/current").get_json()["history"] == second["history"]
+
 
 def test_audit_records_login_failures_and_rejected_actions(app, client):
     ids = seed(app)

@@ -50,6 +50,23 @@ def test_stf_01_full_visit_from_registration_to_rating(open_browser):
     patient.see_text("Thank you for your feedback", "#rating-done")
 
 
+def test_stf_08_officer_sees_a_returning_patients_history(open_browser):
+    patient = open_browser(mobile=True)
+    patient.register_patient("Nimal Perera", "0771234567")
+    staff = _signed_in_officer(open_browser)
+    staff.click(CALL_NEXT)
+    staff.see_text("No earlier visits recorded", "#patient-history")
+    staff.fill("#serving-section textarea", "Fever, advised rest")
+    staff.click(button("Mark complete"))
+    staff.see_text("No patient being seen", "#serving-section")
+
+    token = patient.register_patient("Nimal Perera", "0771234567")
+    staff.see_text(token, "#queue-list")
+    staff.click(CALL_NEXT)
+
+    staff.see_text("Fever, advised rest", "#patient-history")
+
+
 def test_stf_02_visit_cannot_be_completed_without_a_summary(open_browser):
     token = open_browser(mobile=True).register_patient("Nimal Perera", "0771234567")
     staff = _signed_in_officer(open_browser)
@@ -126,3 +143,26 @@ def test_stf_06_staff_schedules_an_appointment_request(site, open_browser):
 
     staff.see_text("Appointment request marked scheduled")
     assert site.query(lambda: AppointmentRequest.query.one().status) == "scheduled"
+
+
+def test_stf_07_new_appointment_requests_appear_without_reload(site, open_browser):
+    admin = open_browser()
+    admin.sign_in("admin@uat.test")
+    admin.see_text("No open appointment requests.")
+    staff = _signed_in_officer(open_browser)
+    staff.see_text("No appointment requests for your assigned services.")
+
+    patient = open_browser(mobile=True)
+    patient.go("/appointments/UAT")
+    patient.fill("#full-name", "Kamala Silva")
+    patient.fill("#mobile", "0777654321")
+    patient.choose("#service-type", "General OPD")
+    patient.click("#submit-btn")
+
+    # Neither dashboard is reloaded.
+    admin.see_text("Kamala Silva", "#appointment-rows")
+    staff.see_text("Kamala Silva", "#appointment-rows")
+
+    # A status change made by staff reaches the admin as well.
+    staff.click(button("Schedule"))
+    admin.see_text("Scheduled", "#appointment-rows")

@@ -11,7 +11,9 @@ from app.models import (
     Counter, Customer, PriorityReason, QueueToken, SatisfactionRating,
     ServiceType, TokenStatus, UserRole, legacy_service_role,
 )
-from app.services.notification_service import build_display_state, serving_payload
+from app.services.notification_service import (
+    build_display_state, push_appointments_changed, serving_payload,
+)
 from app.services.queue_service import QueueService, TokenActionError
 from app.utils.decorators import audit_action, require_role
 from app.utils.timeutil import iso_local, local_day_start_utc, local_today, utcnow
@@ -107,13 +109,14 @@ def request_appointment():
     except ValueError:
         return jsonify({"error": "Enter a valid mobile number, e.g. 0771234567"}), 400
 
-    # Duplicate protection: one open request per patient and service, and a
-    # small daily cap per mobile number.
+    # Duplicate protection: one request awaiting a reply per patient and
+    # service, and a small daily cap per mobile number. A scheduled request
+    # does not block a new one, so patients can book their next visit.
     duplicate = AppointmentRequest.query.filter(
         AppointmentRequest.mobile == mobile,
         AppointmentRequest.branch_id == branch.id,
         AppointmentRequest.service_type_id == service.id,
-        AppointmentRequest.status.in_(AppointmentStatus.OPEN),
+        AppointmentRequest.status == AppointmentStatus.PENDING,
     ).first()
     if duplicate:
         return jsonify({
@@ -144,6 +147,7 @@ def request_appointment():
     except SQLAlchemyError:
         db.session.rollback()
         raise
+    push_appointments_changed(branch.id)
 
     return jsonify({
         "request_id": appointment_request.id,
@@ -193,6 +197,7 @@ def update_appointment_status(request_id):
     appointment.handled_by = current_user.id
     appointment.handled_at = utcnow()
     db.session.commit()
+    push_appointments_changed(appointment.branch_id)
     return reply(f"Appointment request marked {new_status}", 200)
 
 

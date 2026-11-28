@@ -36,6 +36,7 @@ const OfficerConsole = (() => {
     }
 
     socket = io({ transports: ['websocket', 'polling'] });
+    AppointmentsLive.watch(socket);
 
     socket.on('connect', () => {
       socket.emit('join_branch', { branch_id: branchId });
@@ -184,6 +185,26 @@ const OfficerConsole = (() => {
   }
 
   /* ── Render helpers ── */
+  function historyMarkup(history) {
+    if (!history) return '';
+    const visits = history.visits || [];
+    const items = visits.map(v => `
+      <div style="padding:6px 0;border-top:0.5px solid #e5e5e5;">
+        <div style="font-size:11px;color:#888;">${esc(v.date)} · ${esc(v.service)} · ${esc(v.location)}</div>
+        ${v.other_name ? `<div style="font-size:11px;color:var(--pb-red);">Recorded under a different name: ${esc(v.name)}</div>` : ''}
+        <div style="font-size:12px;white-space:pre-wrap;">${v.note ? esc(v.note) : '<span style="color:#aaa;">No note recorded</span>'}</div>
+      </div>`).join('');
+    return `
+      <div id="patient-history" class="mb-3">
+        <div class="pb-form-label">Patient history</div>
+        ${history.summary ? `<div style="font-size:12px;margin-bottom:6px;white-space:pre-wrap;"><strong>Patient summary:</strong> ${esc(history.summary)}</div>` : ''}
+        ${visits.length
+          ? `<div style="font-size:11px;color:#888;">Showing ${visits.length} of ${Number(history.total)} earlier visits</div>
+             <div style="max-height:220px;overflow-y:auto;">${items}</div>`
+          : '<div style="font-size:12px;color:#aaa;">No earlier visits recorded</div>'}
+      </div>`;
+  }
+
   function renderServing(data) {
     const el = document.getElementById('serving-section');
     if (!el) return;
@@ -212,6 +233,7 @@ const OfficerConsole = (() => {
           </div>` : ''}
         </div>
       </div>
+      ${historyMarkup(data.history)}
       <div class="mb-3">
         <label for="condition-summary-${Number(data.token_id)}" class="pb-form-label">
           Brief condition summary
@@ -339,4 +361,40 @@ const OfficerConsole = (() => {
   }
 
   return { init, callNext, startService, completeService, markNoShow, setPriority };
+})();
+
+/* Keeps the appointment request table current without a page reload. */
+const AppointmentsLive = (() => {
+  let loading = false;
+  let stale = false;
+
+  async function refresh() {
+    if (!document.getElementById('appointment-rows')) return;
+    // Never run two reloads at once: an older response could arrive last.
+    if (loading) { stale = true; return; }
+    loading = true;
+    try {
+      do {
+        stale = false;
+        const response = await fetch(window.location.pathname, { cache: 'no-store' });
+        if (!response.ok) break;
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const fresh = page.getElementById('appointment-rows');
+        // Missing when the session expired and the login page came back.
+        if (fresh) document.getElementById('appointment-rows').replaceWith(fresh);
+      } while (stale);
+    } catch (error) {
+      console.warn('Could not refresh appointment requests', error);
+    } finally {
+      loading = false;
+    }
+  }
+
+  function watch(socket) {
+    socket.on('appointments_changed', refresh);
+    // Also catches anything sent while the connection was down.
+    socket.on('connect', refresh);
+  }
+
+  return { watch };
 })();
