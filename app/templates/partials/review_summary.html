@@ -1,0 +1,20 @@
+<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;">
+  <div style="text-align:center;min-width:130px;">
+    <div class="pb-stat-value">{{ review_summary.average ~ '★' if review_summary.average is not none else '—' }}</div>
+    <div class="pb-stat-label">{{ review_summary.total }} total rating{{ '' if review_summary.total == 1 else 's' }}</div>
+    <div class="text-muted" style="font-size:11px;margin-top:4px;">
+      {% if review_summary.total %}{{ review_summary.positive_pct }}% rated 4★ or 5★ · {% endif %}{{ review_summary.comments }} with comments
+    </div>
+  </div>
+  <div style="flex:1;min-width:220px;">
+    {% for row in review_summary.stars %}
+    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#666;">
+      <span style="width:24px;">{{ row.stars }}★</span>
+      <div style="flex:1;height:8px;border-radius:4px;background:var(--pb-dark-light);overflow:hidden;">
+        <div style="width:{{ row.pct }}%;height:100%;background:var(--pb-yellow);"></div>
+      </div>
+      <span style="width:32px;text-align:right;">{{ row.count }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>

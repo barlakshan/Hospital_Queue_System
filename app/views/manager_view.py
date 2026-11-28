@@ -3,7 +3,7 @@ from flask_login import login_required, current_user
 from app.views import manager_view_bp
 from app.models import (QueueToken, TokenStatus, User, UserRole,
                         ServiceType, SatisfactionRating, Branch, Customer)
-from app.services import metrics, user_service
+from app.services import metrics, reviews as review_service, user_service
 from app.services.audit_service import AuditService
 from app.services.user_service import UserInputError
 from app.utils.decorators import audit_action, require_role
@@ -66,7 +66,8 @@ def dashboard():
 
     officers_raw = (db.session.query(User,
                         func.count(QueueToken.id).label("served"),
-                        func.avg(SatisfactionRating.rating).label("avg_rating"))
+                        func.avg(SatisfactionRating.rating).label("avg_rating"),
+                        func.count(SatisfactionRating.id).label("rating_count"))
                     .join(QueueToken, QueueToken.served_by == User.id)
                     .outerjoin(SatisfactionRating, SatisfactionRating.token_id == QueueToken.id)
                     .filter(User.branch_id == branch_id,
@@ -74,11 +75,11 @@ def dashboard():
                             QueueToken.status == TokenStatus.COMPLETED)
                     .group_by(User.id).all())
 
-    officers = [{"user": u, "served": s,
+    officers = [{"user": u, "served": s, "rating_count": n,
                  "avg_rating": round(float(r), 1) if r is not None else None,
                  "avg_time": metrics.officer_avg_minutes(u.id, today),
                  "is_active": metrics.is_recently_active(u)}
-                for u, s, r in officers_raw]
+                for u, s, r, n in officers_raw]
 
     svc_rows = (db.session.query(ServiceType.name, ServiceType.code,
                                  func.count(QueueToken.id))
@@ -104,9 +105,55 @@ def dashboard():
         },
         priority_tokens=priority_tokens, waiting_tokens=waiting_tokens,
         officers=officers, service_stats=service_stats,
+        review_summary=review_service.summary(branch_id),
+        recent_reviews=review_service.listing(branch_id, comments_only=True).limit(5).all(),
         service_labels=[s["name"] for s in service_stats],
         service_counts=[s["count"] for s in service_stats],
         manager_counter_id=None,
+    )
+
+
+# period key -> (label, number of days including today; None = no limit)
+_REVIEW_PERIODS = {
+    "today": ("Today", 1),
+    "7d": ("Last 7 days", 7),
+    "30d": ("Last 30 days", 30),
+    "all": ("All time", None),
+}
+
+
+@manager_view_bp.route("/reviews")
+@login_required
+@require_role(UserRole.BRANCH_MANAGER, UserRole.ADMIN)
+def reviews():
+    branch = _scoped_branch()
+    if branch is None:
+        return _choose_branch()
+
+    period = request.args.get("period")
+    if period not in _REVIEW_PERIODS:
+        period = "all"
+    days = _REVIEW_PERIODS[period][1]
+    since = local_today() - timedelta(days=days - 1) if days else None
+
+    officer = None
+    officer_id = request.args.get("officer_id", type=int)
+    if officer_id is not None:
+        officer = db.get_or_404(User, officer_id)
+        # Only staff of this location, or who have served patients here.
+        if officer.branch_id != branch.id and not QueueToken.query.filter_by(
+                served_by=officer.id, branch_id=branch.id).first():
+            abort(404)
+
+    return render_template("manager/reviews.html",
+        branch=branch,
+        period=period,
+        periods=_REVIEW_PERIODS,
+        officer=officer,
+        review_summary=review_service.summary(branch.id, since, officer_id),
+        staff_rows=[] if officer else review_service.by_officer(branch.id, since),
+        page=review_service.listing(branch.id, since, officer_id).paginate(
+            page=request.args.get("page", 1, type=int), per_page=25, error_out=False),
     )
 
 

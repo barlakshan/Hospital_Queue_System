@@ -1,0 +1,19 @@
+<div style="overflow-x:auto;">
+  <table class="pb-table">
+    <thead><tr><th>Date</th><th>Staff</th><th>Token</th><th>Service</th><th>Rating</th><th>Comment</th></tr></thead>
+    <tbody>
+      {% for r in reviews %}
+      <tr>
+        <td style="color:#888;font-size:12px;white-space:nowrap;">{{ r.rated_at | localtime('%d %b %Y %H:%M') }}</td>
+        <td>{{ r.token.served_by_officer.full_name if r.token.served_by_officer else '—' }}</td>
+        <td><strong>{{ r.token.token_number }}</strong></td>
+        <td>{{ r.token.service_type.name }}</td>
+        <td style="color:var(--pb-yellow);white-space:nowrap;">★ {{ r.rating }}</td>
+        <td style="white-space:pre-line;overflow-wrap:anywhere;">{{ r.comment or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center py-4" style="color:#aaa;">No reviews yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

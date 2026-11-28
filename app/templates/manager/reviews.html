@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Patient Reviews — Operations Dashboard{% endblock %}
+
+{% block content %}
+<div class="pb-page-header">
+  <div>
+    <div class="pb-page-title">Patient reviews</div>
+    <div class="pb-page-sub">{{ branch.name }} &nbsp;·&nbsp; {{ officer.full_name if officer else 'All staff' }} &nbsp;·&nbsp; {{ periods[period][0] }}</div>
+  </div>
+  <a href="{{ url_for('manager_view.dashboard', branch_id=branch.id) }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
+</div>
+
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+  {% for key, value in periods.items() %}
+  <a href="{{ url_for('manager_view.reviews', branch_id=branch.id, period=key, officer_id=officer.id if officer else none) }}"
+     class="btn-pb-outline" style="{{ 'background:var(--pb-red-light);font-weight:600;' if key == period else '' }}">{{ value[0] }}</a>
+  {% endfor %}
+  {% if officer %}
+  <a href="{{ url_for('manager_view.reviews', branch_id=branch.id, period=period) }}" class="btn-pb-outline"><i class="ti ti-x"></i> Show all staff</a>
+  {% endif %}
+</div>
+
+<div class="pb-card">
+  <div class="pb-card-header"><div class="pb-card-title">Rating summary</div></div>
+  <div class="pb-card-body">{% include "partials/review_summary.html" %}</div>
+</div>
+
+{% if not officer %}
+<div class="pb-card" style="margin-top:16px;">
+  <div class="pb-card-header"><div class="pb-card-title">Ratings by staff member</div></div>
+  <div class="pb-card-body" style="padding:0;">
+    <table class="pb-table">
+      <thead><tr><th>Staff</th><th>Total ratings</th><th>Average</th><th></th></tr></thead>
+      <tbody>
+        {% for row in staff_rows %}
+        <tr>
+          <td>{{ row.user.full_name }}</td>
+          <td><strong>{{ row.total }}</strong></td>
+          <td style="color:var(--pb-yellow);">★ {{ row.average }}</td>
+          <td><a href="{{ url_for('manager_view.reviews', branch_id=branch.id, period=period, officer_id=row.user.id) }}">View reviews</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center py-4" style="color:#aaa;">No ratings in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="pb-card" style="margin-top:16px;">
+  <div class="pb-card-header"><div class="pb-card-title">Reviews</div></div>
+  <div class="pb-card-body" style="padding:0;">
+    {% with reviews = page.items %}{% include "partials/review_list.html" %}{% endwith %}
+  </div>
+</div>
+
+{% if page.pages > 1 %}
+<div style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:16px;">
+  {% if page.has_prev %}<a class="btn-pb-outline" href="{{ url_for('manager_view.reviews', branch_id=branch.id, period=period, officer_id=officer.id if officer else none, page=page.prev_num) }}">Newer</a>{% endif %}
+  <span class="text-muted" style="font-size:12px;">Page {{ page.page }} of {{ page.pages }}</span>
+  {% if page.has_next %}<a class="btn-pb-outline" href="{{ url_for('manager_view.reviews', branch_id=branch.id, period=period, officer_id=officer.id if officer else none, page=page.next_num) }}">Older</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -108,7 +108,7 @@
   </div>
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
-      <thead><tr><th>Officer</th><th>Role</th><th>Served</th><th>Avg. time</th><th>Rating</th><th>Status</th></tr></thead>
+      <thead><tr><th>Officer</th><th>Role</th><th>Served</th><th>Avg. time</th><th>Rating</th><th>Reviews</th><th>Status</th></tr></thead>
       <tbody>
         {% for o in officers %}
         <tr>
@@ -124,6 +124,7 @@
           <td><strong>{{ o.served }}</strong></td>
           <td>{{ o.avg_time ~ 'm' if o.avg_time is not none else '—' }}</td>
           <td style="color:var(--pb-yellow);">{% if o.avg_rating %}★ {{ o.avg_rating }}{% else %}—{% endif %}</td>
+          <td><a href="{{ url_for('manager_view.reviews', branch_id=branch.id, officer_id=o.user.id, period='today') }}">View ({{ o.rating_count }})</a></td>
           <td><span class="pb-badge {{ 'green' if o.is_active else 'dark' }}">
             {% if o.is_active %}<span class="pb-online-dot"></span> Active{% else %}Offline{% endif %}
           </span></td>
@@ -132,6 +133,19 @@
       </tbody>
     </table>
   </div>
+</div>
+
+<!-- Patient reviews -->
+<div class="pb-card" style="margin-top:16px;">
+  <div class="pb-card-header">
+    <div class="pb-card-title"><i class="ti ti-message-star" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patient reviews — all time</div>
+    <a href="{{ url_for('manager_view.reviews', branch_id=branch.id) }}" class="btn-pb-outline" style="font-size:12px;padding:5px 12px;">All reviews</a>
+  </div>
+  <div class="pb-card-body">{% include "partials/review_summary.html" %}</div>
+  {% if recent_reviews %}
+  <div style="padding:0 16px;font-size:12px;color:#888;">Latest comments</div>
+  {% with reviews = recent_reviews %}{% include "partials/review_list.html" %}{% endwith %}
+  {% endif %}
 </div>
 
 <!-- Department queues -->
