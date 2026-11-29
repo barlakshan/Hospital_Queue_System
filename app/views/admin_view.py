@@ -13,7 +13,7 @@ from app.services.audit_service import AuditService
 from app.services.user_service import UserInputError
 from app.utils.decorators import require_role, audit_action
 from app.utils.timeutil import local_today, to_local
-from app.utils.validators import validate_branch_code
+from app.utils.validators import validate_branch_code, validate_branch_fields
 from app.extensions import db
 from sqlalchemy import func, or_
 from datetime import timedelta
@@ -563,7 +563,8 @@ def branch_new():
         if not code or not name:
             flash("Branch code and name are required.", "danger")
             return render_template("admin/branch_form.html", branch=None)
-        code_error = validate_branch_code(code)
+        code_error = validate_branch_code(code) or validate_branch_fields(
+            {"name": name, "address": address, "city": city, "phone": phone})
         if code_error:
             flash(code_error + ".", "danger")
             return render_template("admin/branch_form.html", branch=None)
@@ -591,6 +592,12 @@ def branch_new():
 def branch_edit(branch_id):
     branch = db.get_or_404(Branch, branch_id)
     if request.method == "POST":
+        error = validate_branch_fields({
+            field: request.form.get(field, "").strip()
+            for field in ("name", "address", "city", "phone")})
+        if error:
+            flash(error + ".", "danger")
+            return render_template("admin/branch_form.html", branch=branch)
         branch.name = request.form.get("name", branch.name).strip() or branch.name
         branch.address = request.form.get("address", "").strip() or None
         branch.city = request.form.get("city", "").strip() or None
@@ -646,6 +653,7 @@ def user_new():
             if not (employee_id and full_name and email and password
                     and request.form.get("role")):
                 raise UserInputError("Employee ID, name, email, password and role are required.")
+            user_service.check_profile(employee_id, full_name, email)
             user_service.check_password(password)
             user_service.check_unique(email, employee_id)
             role = user_service.resolve_role(request.form.get("role"), roles)
@@ -705,6 +713,8 @@ def user_edit(user_id):
         try:
             if not employee_id or not email:
                 raise UserInputError("Employee ID and email are required.")
+            user_service.check_profile(
+                employee_id, request.form.get("full_name", "").strip(), email)
             user_service.check_unique(email, employee_id, exclude_id=user.id)
             if user.id == current_user.id and not is_active:
                 raise UserInputError("You cannot deactivate your own account.")
@@ -729,8 +739,13 @@ def user_edit(user_id):
         user.assigned_services = selected_services
         if password:
             user.set_password(password)
-            user.must_change_password = bool(request.form.get("must_change_password"))
+            user.must_change_password = (
+                user.id != current_user.id
+                and bool(request.form.get("must_change_password")))
         db.session.commit()
+        if password and user.id == current_user.id:
+            from app.api.auth import refresh_login
+            refresh_login(user)
         changes = AuditService.diff(before, user_service.snapshot(user))
         if password:
             changes["password"] = "reset"

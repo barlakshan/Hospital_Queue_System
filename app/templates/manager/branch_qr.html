@@ -21,9 +21,9 @@
       <a href="{{ qr_image_url }}" download="PBQMS-{{ branch.code }}-QR.png" class="btn-pb-outline">
         <i class="ti ti-download"></i> Download QR
       </a>
-      <button class="btn-pb-primary" type="button" onclick="window.open('{{ url_for('display.screen', branch_code=branch.code) }}','_blank')">
+      <a class="btn-pb-primary" href="{{ url_for('display.screen', branch_code=branch.code) }}" target="_blank" rel="noopener">
         <i class="ti ti-tv"></i> Open live display
-      </button>
+      </a>
     </div>
     {% endif %}
     <p style="margin-top:14px;color:#666;">Scan this code to open the patient registration page for {{ branch.name }}.</p>

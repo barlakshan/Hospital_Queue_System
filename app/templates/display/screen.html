@@ -287,8 +287,8 @@
     </footer>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/socket.io@4.7.2/client-dist/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
-  <script>
+  <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/socket.io@4.7.2/client-dist/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
+  <script nonce="{{ csp_nonce }}">
     const branchCode = {{ branch.code|tojson }};
     const defaultTicker = 'Please take a seat and wait for your token to be called. When called, proceed to the counter shown on screen. Priority assistance is available for patients who need it.';
 

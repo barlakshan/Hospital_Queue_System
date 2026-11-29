@@ -211,8 +211,8 @@ def test_registration_landing_and_qr_use_a_working_request_url(client):
             assert branch.qr_payload() == "http://127.0.0.1:5000/register/col"
             client.application.config["BASE_URL"] = "https://hospital.example/"
             assert branch.qr_payload() == "https://hospital.example/register/col"
-            client.application.config["BASE_URL"] = "http://3.91.82.123"
-            assert branch.qr_payload() == "http://3.91.82.123/register/col"
+            client.application.config["BASE_URL"] = "http://203.0.113.10"
+            assert branch.qr_payload() == "http://203.0.113.10/register/col"
 
     # The lowercase QR link must open the same registration form.
     lower = client.get("/register/col")

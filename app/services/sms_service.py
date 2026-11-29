@@ -73,9 +73,18 @@ class SmsService:
         path = f"/register/token/{token.public_ref}"
         if base:
             return base + path
-        if has_request_context():
+        # In production never build the link from the request: its Host header
+        # is chosen by the caller, who could point patients at another site.
+        if has_request_context() and current_app.config.get("CONFIG_NAME") != "production":
             return url_for("customer.token_page", token_ref=token.public_ref, _external=True)
         return ""
+
+    # Caps how much patient-supplied text one message can carry.
+    NAME_LIMIT = 40
+
+    @classmethod
+    def _greeting_name(cls, token):
+        return (token.display_name or "Patient")[:cls.NAME_LIMIT].strip()
 
     @classmethod
     def build_confirmation(cls, token, position=None, now=None):
@@ -104,7 +113,7 @@ class SmsService:
         phone = (token.branch.phone or "").strip()
         return cls.TEMPLATES["confirmation"].format(
             brand=cls.BRAND,
-            name=token.display_name or "Patient",
+            name=cls._greeting_name(token),
             token=token.token_number,
             service=token.service_type.name,
             branch=token.branch.name,
@@ -121,7 +130,7 @@ class SmsService:
         counter = token.counter.label if token.counter else ""
         return cls.TEMPLATES["call_notification"].format(
             brand=cls.BRAND,
-            name=token.display_name or "Patient",
+            name=cls._greeting_name(token),
             token=token.token_number,
             department=(
                 f"{token.service_type.department} - {token.service_type.name}"

@@ -3,6 +3,13 @@
    Real-time queue management with WebSocket + AJAX
    ===================================================== */
 
+/* Forms that need a confirmation prompt declare it in data-confirm; the page
+   policy forbids inline onsubmit/onclick handlers. */
+document.addEventListener('submit', event => {
+  const question = event.target.dataset.confirm;
+  if (question && !window.confirm(question)) event.preventDefault();
+});
+
 const OfficerConsole = (() => {
   let socket = null;
   let currentCounterId = null;
@@ -210,7 +217,7 @@ const OfficerConsole = (() => {
     if (!el) return;
     currentTokenId = Number(data.token_id);
     const startButton = data.status === 'called'
-      ? `<button id="btn-start-service" class="btn-pb-primary w-100 mb-2" onclick="OfficerConsole.startService(${Number(data.token_id)})">
+      ? `<button id="btn-start-service" class="btn-pb-primary w-100 mb-2" data-action="start" data-token="${Number(data.token_id)}">
            <i class="ti ti-player-play"></i> Start consultation
          </button>`
       : '';
@@ -243,10 +250,10 @@ const OfficerConsole = (() => {
                   placeholder="Record the patient's condition before completing the appointment"></textarea>
       </div>
       ${startButton}
-      <button class="btn-pb-success w-100 mb-2" onclick="OfficerConsole.completeService(${Number(data.token_id)})">
+      <button class="btn-pb-success w-100 mb-2" data-action="complete" data-token="${Number(data.token_id)}">
         <i class="ti ti-check"></i> Mark complete
       </button>
-      <button class="btn-pb-outline w-100" onclick="OfficerConsole.markNoShow(${Number(data.token_id)})">
+      <button class="btn-pb-outline w-100" data-action="no-show" data-token="${Number(data.token_id)}">
         <i class="ti ti-user-off"></i> No-show
       </button>
     `;
@@ -295,8 +302,8 @@ const OfficerConsole = (() => {
           ? `<span class="pb-priority-badge">★ ${esc(t.priority_reason)}</span>`
           : t.priority_requested
             ? `<span class="pb-priority-badge" style="opacity:.7;" title="Requested by patient">? ${esc(t.priority_requested)}</span>
-               <button class="btn-pb-outline" style="padding:1px 6px;font-size:11px;" onclick="OfficerConsole.setPriority(${Number(t.id)}, '${esc(String(t.priority_requested).toUpperCase())}')">Confirm</button>
-               <button class="btn-pb-outline" style="padding:1px 6px;font-size:11px;" onclick="OfficerConsole.setPriority(${Number(t.id)}, 'NONE')">Decline</button>`
+               <button class="btn-pb-outline" style="padding:1px 6px;font-size:11px;" data-action="priority" data-token="${Number(t.id)}" data-reason="${esc(String(t.priority_requested).toUpperCase())}">Confirm</button>
+               <button class="btn-pb-outline" style="padding:1px 6px;font-size:11px;" data-action="priority" data-token="${Number(t.id)}" data-reason="NONE">Decline</button>`
             : `<span style="font-size:11px;color:#aaa;">~${Number(t.estimated_wait) || 0}m</span>`
         }
       </div>
@@ -351,7 +358,23 @@ const OfficerConsole = (() => {
     setTimeout(() => toast.remove(), 3000);
   }
 
+  /* Buttons inside re-rendered markup are handled by delegation. */
+  function handleAction(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const tokenId = Number(button.dataset.token);
+    const actions = {
+      'start': () => startService(tokenId),
+      'complete': () => completeService(tokenId),
+      'no-show': () => markNoShow(tokenId),
+      'priority': () => setPriority(tokenId, button.dataset.reason),
+    };
+    const action = actions[button.dataset.action];
+    if (action) action();
+  }
+
   function bindButtons() {
+    document.addEventListener('click', handleAction);
     const callBtn = document.getElementById('btn-call-next');
     if (callBtn) callBtn.addEventListener('click', callNext);
   }

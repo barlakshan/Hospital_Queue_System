@@ -102,7 +102,7 @@ def test_manager_can_open_branch_qr_page_for_own_branch(client):
     old_src = re.search(rb'id="branch-qr" src="([^"]+)"', response.data).group(1)
     assert b"/static/qrcodes/KUR.png?v=" in old_src
 
-    client.application.config["BASE_URL"] = "http://3.91.82.123"
+    client.application.config["BASE_URL"] = "http://203.0.113.10"
     new_src = re.search(rb'id="branch-qr" src="([^"]+)"',
                         client.get("/manager/qr").data).group(1)
     assert new_src != old_src

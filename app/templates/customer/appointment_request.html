@@ -38,7 +38,7 @@
     </form>
   </div>
 </main>
-<script>
+<script nonce="{{ csp_nonce }}">
   document.getElementById('appointment-form').addEventListener('submit', async event => {
     event.preventDefault();
     // currentTarget is cleared once the handler awaits, so keep the form.

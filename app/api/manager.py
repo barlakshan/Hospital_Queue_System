@@ -3,6 +3,7 @@ from flask_login import login_required, current_user
 from app.api import manager_bp
 from app.models import (QueueToken, TokenStatus, UserRole, SatisfactionRating,
                           ServiceType, User, Counter)
+from app.services.audit_service import AuditService
 from app.utils.decorators import audit_action, require_role
 from app.extensions import db
 from sqlalchemy import func
@@ -140,6 +141,8 @@ def branch_customers():
              .group_by(Customer.id)
              .order_by(func.count(QueueToken.id).desc())
              .paginate(page=page, per_page=30, error_out=False))
+    AuditService.log(current_user.id, "view_patients",
+                     {"branch_id": branch_id, "page": page, "count": len(rows.items)})
     return jsonify({
         "items": [{"name": c.full_name, "mobile": c.mobile, "visits": v}
                   for c, v in rows.items],

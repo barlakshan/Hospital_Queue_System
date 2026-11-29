@@ -109,8 +109,9 @@ def test_registration_never_renames_an_existing_patient(app, client):
     assert register(client, ids, name="Nimal Perera").status_code == 201
     r = register(client, ids, name="Someone Else", mobile="+94 77 123 4567",
                  service_type_id=ids["service"])
-    # Same mobile + same service = same open token (idempotent).
-    assert r.status_code == 200 and r.get_json()["existing"] is True
+    # A different name is a different person sharing the phone: they get their
+    # own token, never the first patient's token link.
+    assert r.status_code == 201 and r.get_json()["existing"] is False
     with app.app_context():
         assert Customer.query.count() == 1
         assert Customer.query.one().full_name == "Nimal Perera"

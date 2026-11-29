@@ -3,6 +3,7 @@ from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from app.utils.timeutil import utcnow
 import enum
+import hashlib
 
 
 class UserRole(enum.Enum):
@@ -135,6 +136,15 @@ class User(UserMixin, db.Model):
 
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    @property
+    def session_stamp(self):
+        """Changes whenever the password does, so a password change or reset
+        signs out every other session and "remember me" cookie."""
+        return hashlib.sha256(self.password_hash.encode()).hexdigest()[:16]
+
+    def get_id(self):
+        return f"{self.id}:{self.session_stamp}"
 
     @property
     def role_label(self):

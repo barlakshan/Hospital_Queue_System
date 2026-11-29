@@ -39,6 +39,8 @@ if [ ! -f .env ]; then
   cp .env.example .env
   echo "Created $APP_DIR/.env from the example: edit it before starting the service." >&2
 fi
+# Holds the session key, database password and SMS token.
+chmod 600 .env
 
 # Rate-limit zones (http context).
 cat > /etc/nginx/conf.d/pbqms-limits.conf <<'EOF'
@@ -53,6 +55,7 @@ server {
     listen [::]:80 default_server;
     server_name ${SERVER_NAME};
     client_max_body_size 1m;
+    server_tokens off;
 
     # The app trusts exactly one proxy (TRUSTED_PROXY_COUNT=1): this one.
     proxy_set_header Host \$host;

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 # Load .env before any config is read
 load_dotenv()
 
-from flask import Flask, jsonify, redirect, request, url_for
+from flask import Flask, g, jsonify, redirect, request, url_for
 from app.extensions import db, migrate, login_manager, socketio
 from app.config import config_by_name, config_name_from_env
 
@@ -17,13 +17,12 @@ from app import models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
-# Third-party assets are pinned with SRI hashes in the templates; this policy
-# limits where scripts, styles and connections may come from.
-# TODO(P3-7 follow-up): move inline <script> blocks into static files, then
-# drop 'unsafe-inline' from script-src.
+# Third-party assets are pinned with SRI hashes in the templates. Scripts run
+# only from our own origin or from a <script> tag carrying this request's
+# nonce, so injected markup (including onclick="...") cannot execute.
 CONTENT_SECURITY_POLICY = "; ".join([
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+    "script-src 'self' 'nonce-{nonce}'",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
     "font-src 'self' data: https://cdn.jsdelivr.net",
     "img-src 'self' data:",
@@ -40,6 +39,13 @@ _PASSWORD_CHANGE_EXEMPT = {
     "auth_view.login_page", "auth_api.login", "auth_api.login_page",
     "auth_api.change_password", "auth_api.me", "healthz",
 }
+
+
+def csp_nonce():
+    """One random value per request, shared by the header and the templates."""
+    if "csp_nonce" not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
 
 
 def initialize_database(app):
@@ -98,13 +104,17 @@ def _register_security_hooks(app):
                 db.session.rollback()
 
         # Accounts whose password was set by an admin must choose their own
-        # before using the staff pages.
+        # before doing anything else, pages and API calls alike.
         if (current_user.must_change_password
-                and request.endpoint not in _PASSWORD_CHANGE_EXEMPT
-                and request.method == "GET"
-                and not request.path.startswith("/api/")):
+                and request.endpoint not in _PASSWORD_CHANGE_EXEMPT):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Change your password before continuing"}), 403
             return redirect(url_for("auth_view.change_password"))
         return None
+
+    @app.context_processor
+    def inject_csp_nonce():
+        return {"csp_nonce": csp_nonce()}
 
     @app.after_request
     def add_security_headers(response):
@@ -113,8 +123,14 @@ def _register_security_hooks(app):
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if response.mimetype == "text/html":
-            response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
-        if request.path.startswith(("/api/", "/admin", "/manager", "/officer", "/auth")):
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                CONTENT_SECURITY_POLICY.format(nonce=csp_nonce()))
+        if request.is_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        # Staff pages, APIs and the patient's own token page must not be cached.
+        if request.path.startswith(("/api/", "/admin", "/manager", "/officer", "/auth",
+                                    "/register/token/")):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
@@ -125,6 +141,9 @@ def _check_production_config(app):
         raise RuntimeError("SECRET_KEY must be set to a strong random value (32+ chars) in production")
     if not app.config.get("SQLALCHEMY_DATABASE_URI"):
         raise RuntimeError("DATABASE_URL must be set in production")
+    if not app.config.get("BASE_URL"):
+        logger.warning("BASE_URL is not set: SMS will carry no live-status link, and QR "
+                       "codes will use whatever host the browser requested.")
     from app.services.sms_service import SmsService
     provider = app.config.get("SMS_PROVIDER")
     if provider not in SmsService.KNOWN_PROVIDERS:
@@ -461,7 +480,8 @@ def register_cli(app):
         """Delete patient records past the retention period."""
         from datetime import timedelta
         from sqlalchemy import func
-        from app.models import AppointmentRequest, AuditLog, Customer, QueueToken
+        from app.models import (AppointmentRequest, AppointmentStatus, AuditLog,
+                                Customer, QueueToken)
         from app.utils.timeutil import local_today
         if older_than < 30:
             raise click.ClickException("--older-than must be at least 30 days")
@@ -476,20 +496,32 @@ def register_cli(app):
                                              func.date(Customer.created_at) < cutoff)))
                       .all())
         customer_ids = [cid for (cid,) in candidates]
+        # Closed requests from people who never became patients age out too.
+        stale_requests = AppointmentRequest.query.filter(
+            AppointmentRequest.customer_id.is_(None),
+            AppointmentRequest.status.in_((AppointmentStatus.REJECTED,
+                                           AppointmentStatus.DONE)),
+            func.date(AppointmentRequest.created_at) < cutoff,
+        )
         if not confirm:
-            click.echo(f"{len(customer_ids)} patient(s) would be deleted. Re-run with --confirm.")
+            click.echo(f"{len(customer_ids)} patient(s) and {stale_requests.count()} old "
+                       "appointment request(s) would be deleted. Re-run with --confirm.")
             return
         if customer_ids:
             token_ids = [t for (t,) in db.session.query(QueueToken.id)
                          .filter(QueueToken.customer_id.in_(customer_ids))]
             _delete_tokens(token_ids)
-            AppointmentRequest.query.filter(
-                AppointmentRequest.customer_id.in_(customer_ids)
-            ).update({"customer_id": None}, synchronize_session=False)
+            mobiles = [m for (m,) in db.session.query(Customer.mobile)
+                       .filter(Customer.id.in_(customer_ids))]
+            AppointmentRequest.query.filter(db.or_(
+                AppointmentRequest.customer_id.in_(customer_ids),
+                AppointmentRequest.mobile.in_(mobiles),
+            )).delete(synchronize_session=False)
             Customer.query.filter(Customer.id.in_(customer_ids)).delete(
                 synchronize_session=False)
             db.session.add(AuditLog(action="purge_patients", payload={
                 "older_than_days": older_than, "deleted": len(customer_ids)}))
+        stale_requests.delete(synchronize_session=False)
         db.session.commit()
         click.echo(f"Deleted {len(customer_ids)} patient(s) with no visit since {cutoff}.")
 

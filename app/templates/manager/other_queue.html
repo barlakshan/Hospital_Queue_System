@@ -14,7 +14,9 @@
   <div class="pb-card-header">
     <div class="pb-card-title"><i class="ti ti-circle-dots" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patients waiting by department</div>
     <span class="pb-badge red">{{ other_tokens | length }} pending</span>
-    <button class="btn-pb-primary" type="button" onclick="callNext()">Call next patient</button>
+    {% if current_user.role.value == 'branch_manager' %}
+    <button class="btn-pb-primary" type="button" id="btn-manager-call-next">Call next patient</button>
+    {% endif %}
   </div>
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
@@ -38,20 +40,26 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   function callNext() {
     if (!confirm('Call the next patient in the hospital queue?')) return;
     fetch('/api/queue/call-next', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ counter_id: {{ manager_counter_id or 'null' }} })
+      body: JSON.stringify({ counter_id: {{ manager_counter_id | tojson }} })
     })
-    .then(r => {
-      if (r.ok) return r.json();
-      throw new Error('Unable to call next patient');
+    .then(async r => {
+      if (r.status === 204) {
+        alert('No patients are waiting.');
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Unable to call next patient');
+      location.reload();
     })
-    .then(() => location.reload())
     .catch(error => alert(error.message));
   }
+  const managerCallButton = document.getElementById('btn-manager-call-next');
+  if (managerCallButton) managerCallButton.addEventListener('click', callNext);
 </script>
 {% endblock %}

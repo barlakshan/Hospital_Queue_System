@@ -3,6 +3,8 @@
 Used by the admin JSON API, the admin HTML pages and the manager page so
 the rules can't drift apart.
 """
+import re
+
 from app.extensions import db
 from app.models import (
     ASSIGNABLE_ROLES, BRANCH_REQUIRED_ROLES, DOCTOR_ROLES, Branch, ServiceType,
@@ -16,6 +18,19 @@ _NO_SERVICE_ROLES = (UserRole.ADMIN, UserRole.BRANCH_MANAGER)
 
 class UserInputError(ValueError):
     pass
+
+
+_EMAIL_RE = re.compile(r"[^@\s<>]+@[^@\s<>]+")
+
+
+def check_profile(employee_id=None, full_name=None, email=None):
+    """Length and format limits matching the database columns."""
+    if employee_id is not None and len(employee_id) > 20:
+        raise UserInputError("Employee ID must be 20 characters or fewer.")
+    if full_name is not None and len(full_name) > 120:
+        raise UserInputError("Full name must be 120 characters or fewer.")
+    if email is not None and (len(email) > 120 or not _EMAIL_RE.fullmatch(email)):
+        raise UserInputError("Enter a valid email address.")
 
 
 def resolve_role(value, allowed=ASSIGNABLE_ROLES) -> UserRole:
@@ -32,7 +47,7 @@ def resolve_branch_id(raw, role):
     if raw not in (None, ""):
         try:
             branch_id = int(raw)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise UserInputError("Select a valid hospital location.")
         if isinstance(raw, bool) or not db.session.get(Branch, branch_id):
             raise UserInputError("Select a valid hospital location.")
@@ -47,7 +62,7 @@ def resolve_services(service_ids, role):
         raise UserInputError("service_ids must be a list.")
     try:
         ids = {int(value) for value in service_ids}
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise UserInputError("Select valid services.")
     services = ServiceType.query.filter(
         ServiceType.id.in_(ids), ServiceType.is_active.is_(True),

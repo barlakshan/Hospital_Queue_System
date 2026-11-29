@@ -1,3 +1,4 @@
+import hmac
 import sqlite3
 
 from flask_sqlalchemy import SQLAlchemy
@@ -28,11 +29,17 @@ def _sqlite_enforce_foreign_keys(dbapi_conn, _record):
 
 
 @login_manager.user_loader
-def load_user(user_id):
+def load_user(session_id):
     from app.models import User
+    user_id, _, stamp = str(session_id).partition(":")
+    if not user_id.isdigit():
+        return None
     user = db.session.get(User, int(user_id))
     # Deactivated accounts must lose access immediately, including sessions
     # and "remember me" cookies that were issued before deactivation.
     if user is None or not user.is_active:
+        return None
+    # Sessions issued before the last password change are no longer valid.
+    if not hmac.compare_digest(stamp.encode(), user.session_stamp.encode()):
         return None
     return user

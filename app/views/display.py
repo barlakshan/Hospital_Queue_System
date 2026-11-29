@@ -59,7 +59,7 @@ def on_join_branch(data):
         return
     try:
         branch_id = int(data.get("branch_id"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return
     if not Branch.query.filter_by(id=branch_id, is_active=True).first():
         return

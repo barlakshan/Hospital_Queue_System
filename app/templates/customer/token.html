@@ -119,7 +119,7 @@
       <div class="pb-form-group">
         <textarea id="rating-comment" class="pb-form-control" rows="2" placeholder="Any comments? (optional)"></textarea>
       </div>
-      <button class="btn-pb-success" id="submit-rating" style="width:100%;display:none;" onclick="submitRating()">
+      <button class="btn-pb-success" id="submit-rating" style="width:100%;display:none;">
         <i class="ti ti-check"></i> Submit rating
       </button>
       <div id="rating-done" style="display:none;text-align:center;font-size:13px;color:#3d6e00;">
@@ -128,13 +128,13 @@
       </div>
     </div>
 
-    <button class="btn-pb-outline" onclick="pollStatus()" style="width:100%;margin-top:8px;" id="refresh-btn">
+    <button class="btn-pb-outline" style="width:100%;margin-top:8px;" id="refresh-btn">
       <i class="ti ti-refresh"></i> Refresh status
     </button>
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   const TOKEN_REF = {{ token_ref | tojson }};
   const INITIAL_POSITION = Math.max(1, {{ position | tojson }});
   let selectedRating = 0;
@@ -245,6 +245,9 @@
       document.querySelectorAll('.star').forEach(s => s.style.cursor = 'default');
     } catch { alert('Could not submit rating — please try again.'); }
   }
+
+  document.getElementById('submit-rating').addEventListener('click', submitRating);
+  document.getElementById('refresh-btn').addEventListener('click', pollStatus);
 
   // Auto-poll every 20 seconds
   pollTimer = setInterval(pollStatus, 20000);

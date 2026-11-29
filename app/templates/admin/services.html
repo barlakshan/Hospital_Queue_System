@@ -116,7 +116,7 @@
                 {{ 'Deactivate' if service.is_active else 'Activate' }}
               </button>
             </form>
-            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Permanently delete this service? Services linked to records cannot be deleted.');">
+            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-confirm="Permanently delete this service? Services linked to records cannot be deleted.">
               <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Delete</button>
             </form>
           </td>

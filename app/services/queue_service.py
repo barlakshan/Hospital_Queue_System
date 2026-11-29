@@ -11,7 +11,7 @@ from app.models import (
     QueueToken, ServiceType, TokenStatus, UserRole,
 )
 from app.utils.timeutil import local_today, utcnow
-from app.utils.validators import mask_mobile, normalise_mobile
+from app.utils.validators import mask_mobile, normalise_mobile, same_person
 
 logger = logging.getLogger(__name__)
 
@@ -204,14 +204,18 @@ class QueueService:
             customer = Customer.query.filter_by(mobile=mobile).first()
             if customer:
                 # Idempotent: the same patient re-submitting for the same
-                # service gets the token they already hold.
-                existing = (QueueToken.query
-                            .filter(QueueToken.customer_id == customer.id,
-                                    QueueToken.service_type_id == service_type_id,
-                                    QueueToken.branch_id == branch_id,
-                                    QueueToken.queue_date == today,
-                                    QueueToken.status.in_(OPEN_STATUSES))
-                            .first())
+                # service gets the token they already hold. The name must
+                # match: knowing someone's phone number must not hand out
+                # their token link, and relatives may share a phone.
+                held = (QueueToken.query
+                        .filter(QueueToken.customer_id == customer.id,
+                                QueueToken.service_type_id == service_type_id,
+                                QueueToken.branch_id == branch_id,
+                                QueueToken.queue_date == today,
+                                QueueToken.status.in_(OPEN_STATUSES))
+                        .all())
+                existing = next(
+                    (t for t in held if same_person(t.display_name, full_name)), None)
                 if existing:
                     return RegistrationResult(existing, existing=True)
                 issued_today = QueueToken.query.filter_by(

@@ -17,7 +17,9 @@ from app.services.notification_service import (
 from app.services.queue_service import QueueService, TokenActionError
 from app.utils.decorators import audit_action, require_role
 from app.utils.timeutil import iso_local, local_day_start_utc, local_today, utcnow
-from app.utils.validators import MOBILE_INPUT_RE, normalise_mobile
+from app.utils.validators import (
+    MOBILE_INPUT_RE, clean_person_name, normalise_mobile, same_person,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +75,7 @@ def request_appointment():
 
     try:
         branch_id = int(data["branch_id"])
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({"error": "branch_id must be an integer"}), 400
 
     branch = Branch.query.filter_by(id=branch_id, is_active=True).first()
@@ -84,7 +86,7 @@ def request_appointment():
     if data.get("service_type_id"):
         try:
             service_type_id = int(data["service_type_id"])
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return jsonify({"error": "service_type_id must be an integer"}), 400
         service = ServiceType.query.filter_by(id=service_type_id, is_active=True).first()
         if not service:
@@ -101,9 +103,10 @@ def request_appointment():
         if not service:
             return jsonify({"error": "No active service is configured for this specialty"}), 400
 
-    full_name = str(data["full_name"]).strip()
-    if not 2 <= len(full_name) <= 120:
-        return jsonify({"error": "Full name must be 2-120 characters"}), 400
+    try:
+        full_name = clean_person_name(data["full_name"])
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
     try:
         mobile = normalise_mobile(str(data["mobile"]))
     except ValueError:
@@ -112,12 +115,15 @@ def request_appointment():
     # Duplicate protection: one request awaiting a reply per patient and
     # service, and a small daily cap per mobile number. A scheduled request
     # does not block a new one, so patients can book their next visit.
-    duplicate = AppointmentRequest.query.filter(
+    # The name must match too: a phone number alone must not reveal that
+    # someone has a request open (and relatives may share a phone).
+    pending = AppointmentRequest.query.filter(
         AppointmentRequest.mobile == mobile,
         AppointmentRequest.branch_id == branch.id,
         AppointmentRequest.service_type_id == service.id,
         AppointmentRequest.status == AppointmentStatus.PENDING,
-    ).first()
+    ).all()
+    duplicate = next((a for a in pending if same_person(a.full_name, full_name)), None)
     if duplicate:
         return jsonify({
             "request_id": duplicate.id, "status": duplicate.status,
@@ -230,13 +236,14 @@ def register():
     try:
         branch_id = int(data["branch_id"])
         service_type_id = int(data["service_type_id"])
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({"error": "branch_id and service_type_id must be integers"}), 400
 
-    full_name = str(data["full_name"]).strip()
+    try:
+        full_name = clean_person_name(data["full_name"])
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
     mobile = str(data["mobile"]).strip()
-    if not 2 <= len(full_name) <= 120:
-        return jsonify({"error": "Full name must be 2-120 characters"}), 400
     if not MOBILE_INPUT_RE.fullmatch(mobile):
         return jsonify({"error": "Valid mobile number is required"}), 400
 
@@ -313,7 +320,7 @@ def rate_service(token_ref):
 
     try:
         rating_val = int(data.get("rating", 0))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({"error": "rating must be an integer"}), 400
 
     if not (1 <= rating_val <= 5):
@@ -348,7 +355,7 @@ def call_next():
     if counter_id is not None:
         try:
             counter_id = int(counter_id)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return jsonify({"error": "counter_id must be an integer"}), 400
         counter = db.session.get(Counter, counter_id)
         if not counter or counter.branch_id != current_user.branch_id:

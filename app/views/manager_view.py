@@ -164,6 +164,8 @@ def reviews():
 @audit_action("manager_create_staff")
 def officers():
     branch = _scoped_branch()
+    if branch is None and current_user.role == UserRole.ADMIN:
+        return _choose_branch()
 
     if request.method == "POST":
         employee_id = request.form.get("employee_id", "").strip()
@@ -175,6 +177,7 @@ def officers():
         try:
             if not all([employee_id, full_name, email, password, role_value]):
                 raise UserInputError("Employee ID, name, email, password and role are required.")
+            user_service.check_profile(employee_id, full_name, email)
             user_service.check_password(password)
             if not branch:
                 raise UserInputError("No hospital location is selected for this account.")

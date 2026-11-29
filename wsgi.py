@@ -23,5 +23,7 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 5000)),
         debug=(env == "development"),
         use_reloader=False,
+        # The interactive debugger runs arbitrary code for whoever reaches it.
+        use_debugger=False,
         allow_unsafe_werkzeug=True,
     )

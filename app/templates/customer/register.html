@@ -61,7 +61,7 @@
         </select>
       </div>
 
-      <div class="pb-priority-toggle mb-3" onclick="togglePriority(this)">
+      <div class="pb-priority-toggle mb-3" id="priority-switch">
         <div class="pb-priority-toggle-label"><i class="ti ti-accessibility"></i> Do you need priority assistance?</div>
         <div class="pb-toggle-pill" id="priority-toggle"></div>
         <input type="hidden" name="priority_reason" id="priority-reason" value="NONE">
@@ -69,12 +69,12 @@
 
       <div id="priority-options" style="display:none;margin-bottom:12px;">
         <div class="pb-chip-group">
-          <div class="pb-chip" onclick="setPriorityReason('EMERGENCY',this)"><i class="ti ti-ambulance"></i> Emergency</div>
-          <div class="pb-chip" onclick="setPriorityReason('URGENT',this)"><i class="ti ti-alert-circle"></i> Urgent referral</div>
-          <div class="pb-chip" onclick="setPriorityReason('ELDERLY',this)"><i class="ti ti-user"></i> Elderly</div>
-          <div class="pb-chip" onclick="setPriorityReason('PREGNANT',this)"><i class="ti ti-heart"></i> Pregnant</div>
-          <div class="pb-chip" onclick="setPriorityReason('DISABLED',this)"><i class="ti ti-wheelchair"></i> Disabled</div>
-          <div class="pb-chip" onclick="setPriorityReason('CHILD',this)"><i class="ti ti-mood-kid"></i> Child</div>
+          <div class="pb-chip" data-reason="EMERGENCY"><i class="ti ti-ambulance"></i> Emergency</div>
+          <div class="pb-chip" data-reason="URGENT"><i class="ti ti-alert-circle"></i> Urgent referral</div>
+          <div class="pb-chip" data-reason="ELDERLY"><i class="ti ti-user"></i> Elderly</div>
+          <div class="pb-chip" data-reason="PREGNANT"><i class="ti ti-heart"></i> Pregnant</div>
+          <div class="pb-chip" data-reason="DISABLED"><i class="ti ti-wheelchair"></i> Disabled</div>
+          <div class="pb-chip" data-reason="CHILD"><i class="ti ti-mood-kid"></i> Child</div>
         </div>
         <small class="text-muted d-block mt-2"><strong>If this is a medical emergency, go to the emergency desk or alert any staff member now. Do not wait for a queue token.</strong> Priority requests are confirmed by staff before they change your place in the queue.</small>
       </div>
@@ -86,7 +86,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
   // Priority toggle
   let priorityOn = false;
   function togglePriority(el) {
@@ -100,6 +100,11 @@
     el.classList.add('active');
     document.getElementById('priority-reason').value = reason;
   }
+
+  document.getElementById('priority-switch')
+    .addEventListener('click', e => togglePriority(e.currentTarget));
+  document.querySelectorAll('#priority-options .pb-chip').forEach(chip =>
+    chip.addEventListener('click', () => setPriorityReason(chip.dataset.reason, chip)));
 
   // Form submission
   document.getElementById('reg-form').addEventListener('submit', async e => {

@@ -2,6 +2,7 @@ from flask import request, jsonify, current_app
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from app.api import admin_bp
+from app.api.auth import refresh_login
 from app.models import Branch, User, UserRole, AuditLog, Counter, ServiceType
 from app.extensions import db
 from app.services.audit_service import AuditService
@@ -9,7 +10,7 @@ from app.services import user_service
 from app.services.user_service import UserInputError
 from app.utils.decorators import require_role, audit_action
 from app.utils.timeutil import iso_local
-from app.utils.validators import validate_branch_code
+from app.utils.validators import validate_branch_code, validate_branch_fields
 
 
 def _json_object():
@@ -41,13 +42,13 @@ def create_branch():
         return jsonify({"error": "Name and code are required"}), 400
     code = str(data["code"]).strip().upper()
     # The code is used in URLs and as a QR filename: restrict it strictly.
-    error = validate_branch_code(code)
+    error = validate_branch_code(code) or validate_branch_fields(data)
     if error:
         return jsonify({"error": error}), 400
     if Branch.query.filter_by(code=code).first():
         return jsonify({"error": "Branch code already exists"}), 409
     branch = Branch(
-        name=str(data["name"])[:120], code=code,
+        name=data["name"], code=code,
         address=data.get("address"), city=data.get("city"), phone=data.get("phone"),
     )
     db.session.add(branch)
@@ -69,10 +70,13 @@ def update_branch(branch_id):
     data   = _json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
+    error = validate_branch_fields(data)
+    if error:
+        return jsonify({"error": error}), 400
+    if "name" in data and not (data["name"] or "").strip():
+        return jsonify({"error": "name is required"}), 400
     for f in ["name", "address", "city", "phone"]:
         if f in data:
-            if data[f] is not None and not isinstance(data[f], str):
-                return jsonify({"error": f"{f} must be a string"}), 400
             setattr(branch, f, data[f])
     if "is_active" in data:
         if not isinstance(data["is_active"], bool):
@@ -147,6 +151,7 @@ def create_user():
     email = data["email"].strip().lower()
     employee_id = data["employee_id"].strip()
     try:
+        user_service.check_profile(employee_id, data["full_name"].strip(), email)
         user_service.check_password(data["password"])
         user_service.check_unique(email, employee_id)
         role = user_service.resolve_role(data["role"])
@@ -159,7 +164,7 @@ def create_user():
         employee_id=employee_id, full_name=data["full_name"].strip(),
         email=email, role=role, branch_id=branch_id,
         assigned_services=services,
-        must_change_password=bool(data.get("must_change_password", False)),
+        must_change_password=bool(data.get("must_change_password", True)),
     )
     u.set_password(data["password"])
     db.session.add(u)
@@ -196,6 +201,7 @@ def update_user(user_id):
             email = str(data["email"]).strip().lower()
             if not email:
                 raise UserInputError("Email is required.")
+            user_service.check_profile(email=email)
             user_service.check_unique(email, user.employee_id, exclude_id=user.id)
             user.email = email
         role = user_service.resolve_role(data["role"]) if "role" in data else user.role
@@ -209,7 +215,9 @@ def update_user(user_id):
         if data.get("password"):
             user_service.check_password(data["password"])
             user.set_password(data["password"])
-            user.must_change_password = bool(data.get("must_change_password", False))
+            user.must_change_password = (
+                user.id != current_user.id
+                and bool(data.get("must_change_password", True)))
     except UserInputError as error:
         db.session.rollback()
         status = 409 if "already registered" in str(error) else 400
@@ -219,6 +227,8 @@ def update_user(user_id):
     if "is_active" in data:
         user.is_active = data["is_active"]
     db.session.commit()
+    if data.get("password") and user.id == current_user.id:
+        refresh_login(user)
     changes = AuditService.diff(before, user_service.snapshot(user))
     if data.get("password"):
         changes["password"] = "reset"
@@ -292,6 +302,8 @@ def list_customers():
             .group_by(Customer.id)
             .order_by(func.count(QueueToken.id).desc())
             .paginate(page=page, per_page=50, error_out=False))
+    AuditService.log(current_user.id, "view_patients",
+                     {"page": page, "count": len(rows.items)})
     return jsonify({
         "items": [{
             "id":         c.id, "full_name": c.full_name,
@@ -333,9 +345,12 @@ def create_counter():
         staff = db.session.get(User, data["user_id"]) if isinstance(data["user_id"], int) else None
         if not staff or staff.branch_id != data["branch_id"]:
             return jsonify({"error": "user_id must be staff of the same branch"}), 400
+    scope = data.get("service_scope")
+    if scope is not None and (not isinstance(scope, str) or len(scope) > 20):
+        return jsonify({"error": "service_scope must be text of 20 characters or fewer"}), 400
     c = Counter(
         branch_id=data["branch_id"], label=data["label"].strip()[:20],
-        service_scope=data.get("service_scope"), user_id=data.get("user_id"),
+        service_scope=scope, user_id=data.get("user_id"),
     )
     db.session.add(c)
     db.session.commit()

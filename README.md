@@ -23,7 +23,7 @@ System administrators add services at **Departments & Services**. Queue codes, t
 
 Priority categories are Emergency, Urgent referral, Elderly, Pregnant, Disabled, and Child. On the public form a patient can only *request* priority; staff confirm or decline it from the queue (set `ALLOW_SELF_DECLARED_PRIORITY=true` to skip confirmation). Confirmed priority patients are called before regular patients, with FIFO order within each group. Patients experiencing a medical emergency must alert hospital staff immediately rather than wait for a queue token.
 
-Each mobile number can hold one open token per service and at most `MAX_TOKENS_PER_MOBILE_PER_DAY` (default 3) tokens a day. Registering again for the same service returns the existing token.
+Each mobile number can hold one open token per service and at most `MAX_TOKENS_PER_MOBILE_PER_DAY` (default 3) tokens a day. Registering again for the same service with the same name returns the existing token; a different name on the same number (a relative sharing the phone) gets its own token. Names on public forms may contain only letters, spaces, `.`, `-` and apostrophes, because they are copied into SMS.
 
 ## Roles
 
@@ -112,7 +112,7 @@ Set a strong `SECRET_KEY`, `BASE_URL`, `DB_PASSWORD`/`DB_ROOT_PASSWORD`, HTTPS, 
 - `ALLOW_SELF_DECLARED_PRIORITY`, `MAX_TOKENS_PER_MOBILE_PER_DAY` — public registration rules
 - `SMS_PROVIDER` — `mock`, `dialog`, `mobitel`, `textlk`, or `twilio`
 - Provider credentials and sender IDs — see `.env.example`
-- `BASE_URL` — public base URL embedded in QR registration pages; when unset, QR codes use the host from the page that generates them
+- `BASE_URL` — public base URL embedded in QR registration pages; when unset, QR codes use the host from the page that generates them, and in production SMS carry no live-status link
 
 ## Patient journey
 
