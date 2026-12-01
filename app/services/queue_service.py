@@ -218,8 +218,10 @@ class QueueService:
                     (t for t in held if same_person(t.display_name, full_name)), None)
                 if existing:
                     return RegistrationResult(existing, existing=True)
+                # Staff referrals do not use up the patient's own allowance.
                 issued_today = QueueToken.query.filter_by(
-                    customer_id=customer.id, queue_date=today).count()
+                    customer_id=customer.id, queue_date=today,
+                    transferred_from_id=None).count()
                 limit = current_app.config.get("MAX_TOKENS_PER_MOBILE_PER_DAY", 3)
                 if issued_today >= limit:
                     raise ValueError(
@@ -366,6 +368,106 @@ class QueueService:
             token_id, officer_user, {TokenStatus.WAITING})
         token.is_priority     = reason != PriorityReason.NONE
         token.priority_reason = reason
+        if reason == PriorityReason.NONE:
+            # Staff decided against it: stop showing the patient's request.
+            token.priority_requested = None
         db.session.commit()
         _push_update(token.branch_id)
         return token
+
+    @staticmethod
+    def transfer_token(token_id: int, service_type_id: int, officer_user,
+                       priority_reason: PriorityReason = None,
+                       note: str = None) -> QueueToken:
+        """Refer a patient to another department's queue at the same location.
+
+        The current ticket is closed (completed if the patient had been
+        called, otherwise skipped) and a new number is issued in the target
+        queue and sent to the patient. `priority_reason` None keeps the
+        patient's current priority. Returns the new token.
+        """
+        today = local_today()
+        for attempt in range(_MAX_NUMBER_ATTEMPTS):
+            token = QueueService.load_token_for_staff(
+                token_id, officer_user, OPEN_STATUSES)
+            # Lock and re-read: someone may be calling this patient right now.
+            db.session.refresh(token, with_for_update=True)
+            if token.status not in OPEN_STATUSES or token.queue_date != today:
+                raise TokenActionError("This token is no longer in today's queue", 409)
+            if (token.status in ACTIVE_STATUSES
+                    and token.served_by != officer_user.id
+                    and officer_user.role != UserRole.BRANCH_MANAGER):
+                raise TokenActionError("Another staff member is seeing this patient", 409)
+
+            service = db.session.get(ServiceType, service_type_id)
+            if not service or not service.is_active:
+                raise TokenActionError("Select an active department or service", 400)
+            if service.id == token.service_type_id:
+                raise TokenActionError("The patient is already in this queue", 400)
+
+            held = (QueueToken.query
+                    .filter(QueueToken.customer_id == token.customer_id,
+                            QueueToken.branch_id == token.branch_id,
+                            QueueToken.service_type_id == service.id,
+                            QueueToken.queue_date == today,
+                            QueueToken.status.in_(OPEN_STATUSES))
+                    .all())
+            duplicate = next(
+                (t for t in held if same_person(t.display_name, token.display_name)), None)
+            if duplicate:
+                raise TokenActionError(
+                    f"The patient already holds token {duplicate.token_number} "
+                    f"for {service.name}", 409)
+
+            number = QueueService.generate_token_number(token.branch_id, service.id)
+            if priority_reason is None:
+                is_priority = token.is_priority
+                reason = token.priority_reason
+                requested = token.priority_requested
+            else:
+                is_priority = priority_reason != PriorityReason.NONE
+                reason = priority_reason
+                requested = None
+
+            token.status = (TokenStatus.SKIPPED if token.status == TokenStatus.WAITING
+                            else TokenStatus.COMPLETED)
+            token.completed_at = utcnow()
+            if note:
+                token.condition_summary = note
+
+            new_token = QueueToken(
+                branch_id=token.branch_id,
+                customer_id=token.customer_id,
+                service_type_id=service.id,
+                token_number=number,
+                patient_name=token.patient_name,
+                custom_reason=token.custom_reason,
+                is_priority=is_priority,
+                priority_reason=reason,
+                priority_requested=requested,
+                queue_date=today,
+                transferred_from=token,
+            )
+            db.session.add(new_token)
+            try:
+                db.session.flush()
+            except IntegrityError:
+                # The number was taken, or the ticket was referred twice at
+                # once: start again with fresh data.
+                db.session.rollback()
+                logger.info("Referral collision on attempt %s; retrying", attempt + 1)
+                continue
+            new_token.estimated_wait_min = QueueService.estimate_wait(new_token)
+            db.session.commit()
+            break
+        else:
+            raise TokenActionError("The queue is busy right now. Please try again.", 409)
+
+        try:
+            from app.services.sms_service import SmsService
+            SmsService.send_transfer(new_token)
+        except Exception:
+            logger.exception("SMS referral notice failed for token %s", new_token.id)
+
+        _push_update(new_token.branch_id)
+        return new_token

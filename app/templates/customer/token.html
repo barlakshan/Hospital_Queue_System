@@ -57,6 +57,12 @@
   </div>
 
   <div class="body">
+    {% if referred_from %}
+    <div class="sms-banner">
+      <i class="ti ti-arrow-forward-up" style="font-size:18px;flex-shrink:0;"></i>
+      <div>You were referred from <strong>{{ referred_from }}</strong>. This is your new queue number.</div>
+    </div>
+    {% endif %}
     <!-- Ticket -->
     <div class="ticket" id="ticket-card">
       <div class="t-svc">{{ service_name }}</div>
@@ -168,6 +174,12 @@
   }
 
   function updateUI(data) {
+    // Staff referred this patient elsewhere: show the new ticket.
+    if (data.transferred_to) {
+      clearInterval(pollTimer);
+      window.location.replace(`/register/token/${encodeURIComponent(data.transferred_to)}`);
+      return;
+    }
     const status = data.status;
 
     // Update position
@@ -204,13 +216,8 @@
         document.getElementById('call-location').textContent =
           (data.branch ? data.branch + ' · ' : '') + data.counter;
       }
-      // Keep polling (more slowly) so the rating form appears once the
-      // visit is completed; ratings are only accepted for completed visits.
-      if (!window._slowPoll) {
-        clearInterval(pollTimer);
-        pollTimer = setInterval(pollStatus, 60000);
-        window._slowPoll = true;
-      }
+      // Polling continues so the rating form appears once the visit is
+      // completed, or the new ticket if the patient is referred.
     }
 
     if (status === 'completed') {

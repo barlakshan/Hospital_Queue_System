@@ -47,6 +47,7 @@
           'cardiologists': 'Cardiologists',
           'dermatologists': 'Dermatologists',
           'branch_manager': 'Department / Operations Manager',
+          'head_of_department': 'Head of Department',
           'lobby_officer': 'Reception / OPD Staff',
           'loan_officer': 'Department Staff',
           'specialist_doctor': 'Specialist Doctor'
@@ -91,6 +92,15 @@
     </a>
   {% endif %}
 
+  {% if current_user.role.value == 'head_of_department' %}
+    <a href="{{ url_for('hod_view.doctors') }}" class="pb-sidebar-link {% if request.path.startswith('/hod/doctors') %}active{% endif %}">
+      <i class="ti ti-users"></i> Doctors
+    </a>
+    <a href="{{ url_for('admin_view.services') }}" class="pb-sidebar-link {% if request.path == '/admin/services' %}active{% endif %}">
+      <i class="ti ti-stethoscope"></i> Departments &amp; Services
+    </a>
+  {% endif %}
+
   {% if current_user.role.value == 'admin' %}
     <a href="/admin/dashboard" class="pb-sidebar-link {% if request.path == '/admin/dashboard' %}active{% endif %}">
       <i class="ti ti-layout-dashboard"></i> Dashboard
@@ -118,21 +128,20 @@
     </a>
   {% endif %}
 
+  {% if current_user.role.value == 'admin' or current_user.branch %}
   <div class="pb-sidebar-section" style="margin-top:12px;">Tools</div>
+  {% endif %}
   {% if current_user.role.value == 'admin' %}
-    <a href="/admin/branches" class="pb-sidebar-link">
-      <i class="ti ti-tv"></i> Waiting-Area Displays
-    </a>
-    <a href="/admin/branches" class="pb-sidebar-link">
-      <i class="ti ti-qrcode"></i> Registration QR Codes
+    <a href="{{ url_for('admin_view.displays') }}" class="pb-sidebar-link {% if request.path == '/admin/displays' %}active{% endif %}">
+      <i class="ti ti-device-tv"></i> Waiting-Area Displays
     </a>
   {% else %}
     {% if current_user.branch %}
     <a href="{{ url_for('display.screen', branch_code=current_user.branch.code) }}" target="_blank" class="pb-sidebar-link">
-      <i class="ti ti-tv"></i> Display Screen
+      <i class="ti ti-device-tv"></i> Display Screen
     </a>
-    <a href="{{ url_for('manager_view.branch_qr') }}" class="pb-sidebar-link">
-      <i class="ti ti-qrcode"></i> Registration QR Code
+    <a href="{{ url_for('manager_view.hospital_qr') }}" class="pb-sidebar-link">
+      <i class="ti ti-qrcode"></i> Hospital QR Code
     </a>
     {% endif %}
   {% endif %}
@@ -175,7 +184,7 @@
 <!-- Socket.IO -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/socket.io@4.7.2/client-dist/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
 <!-- Hospital queue controls -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/officer-console.js', v=4) }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/officer-console.js', v=6) }}"></script>
 
 {% block scripts %}{% endblock %}
 </body>

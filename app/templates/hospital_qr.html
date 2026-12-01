@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Hospital QR Code — Melsta Hospitals{% endblock %}
+
+{% block content %}
+<div class="pb-page-header">
+  <div>
+    <div class="pb-page-title">Hospital QR Code</div>
+    <div class="pb-page-sub">One code for all hospital locations</div>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
+</div>
+
+<div class="pb-card" style="max-width:640px; margin:0 auto; text-align:center;">
+  <div class="pb-card-header">
+    <div class="pb-card-title"><i class="ti ti-qrcode" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Appointment QR</div>
+  </div>
+  <div class="pb-card-body">
+    <img id="hospital-qr" src="{{ qr_image_url }}" alt="Hospital appointment QR code" style="max-width:280px;width:100%;height:auto;border:1px solid #e5e7eb;padding:12px;border-radius:12px;background:#fff;">
+    <div style="margin-top:14px;">
+      <a href="{{ qr_image_url }}" download="Melsta-Hospitals-QR.png" class="btn-pb-outline">
+        <i class="ti ti-download"></i> Download QR
+      </a>
+    </div>
+    <p style="margin-top:14px;color:#666;">Scan this code to request an appointment and choose a hospital location.</p>
+    <p style="font-size:12px;color:#888;word-break:break-all;">{{ qr_target_url }}</p>
+  </div>
+</div>
+{% endblock %}

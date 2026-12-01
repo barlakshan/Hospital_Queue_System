@@ -10,6 +10,10 @@ class ServiceType(db.Model):
     prefix          = db.Column(db.String(2), nullable=False)
     avg_service_min = db.Column(db.Integer, default=10)
     is_active       = db.Column(db.Boolean, default=True)
+    # Deleted by an admin but kept so that linked records stay readable.
+    # A deleted service is always inactive as well.
+    is_deleted      = db.Column(db.Boolean, nullable=False, default=False,
+                                server_default="0")
     allowed_roles   = db.Column(db.JSON, nullable=False, default=list)
 
     @property

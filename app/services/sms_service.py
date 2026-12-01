@@ -50,6 +50,18 @@ class SmsService:
         ),
         "track":   "Live status: {url}\n",
         "contact": "Help: {phone}\n",
+        "transfer": (
+            "{brand}\n"
+            "Dear {name}, you have been referred to {department}.\n"
+            "New Queue No: {token}\n"
+            "Previous No: {old_token}\n"
+            "Location: {branch}\n"
+            "Patients ahead: {ahead}\n"
+            "Your turn approx: {call_time}\n"
+            "{track}"
+            "{contact}"
+            "Please wait until your new number is called."
+        ),
         "call_notification": (
             "{brand}\n"
             "Dear {name}, it is your turn now!\n"
@@ -125,6 +137,37 @@ class SmsService:
             contact=cls.TEMPLATES["contact"].format(phone=phone) if phone else "",
         )
 
+    @staticmethod
+    def _destination(token):
+        service = token.service_type
+        return (f"{service.department} - {service.name}"
+                if service.department else service.name)
+
+    @classmethod
+    def build_transfer(cls, token, position=None, now=None):
+        """SMS giving a referred patient their new queue number."""
+        from datetime import timedelta
+        from app.services.queue_service import QueueService
+        from app.utils.timeutil import local_now, to_local
+
+        now = to_local(now) if now else local_now()
+        if position is None:
+            position = QueueService.get_position(token)
+        url = cls._token_url(token)
+        phone = (token.branch.phone or "").strip()
+        return cls.TEMPLATES["transfer"].format(
+            brand=cls.BRAND,
+            name=cls._greeting_name(token),
+            department=cls._destination(token),
+            token=token.token_number,
+            old_token=token.transferred_from.token_number,
+            branch=token.branch.name,
+            ahead=position,
+            call_time=cls._clock(now + timedelta(minutes=token.estimated_wait_min or 0)),
+            track=cls.TEMPLATES["track"].format(url=url) if url else "",
+            contact=cls.TEMPLATES["contact"].format(phone=phone) if phone else "",
+        )
+
     @classmethod
     def build_call_notification(cls, token):
         counter = token.counter.label if token.counter else ""
@@ -132,9 +175,7 @@ class SmsService:
             brand=cls.BRAND,
             name=cls._greeting_name(token),
             token=token.token_number,
-            department=(
-                f"{token.service_type.department} - {token.service_type.name}"
-                if token.service_type.department else token.service_type.name),
+            department=cls._destination(token),
             counter=f" ({counter})" if counter else "",
             branch=token.branch.name,
         )
@@ -144,6 +185,16 @@ class SmsService:
         cls._send_async(
             mobile=token.customer.mobile,
             message=cls.build_confirmation(token),
+            token_id=token.id,
+            sms_type="confirmation",
+        )
+
+    @classmethod
+    def send_transfer(cls, token):
+        # Logged as a confirmation: it confirms the patient's new number.
+        cls._send_async(
+            mobile=token.customer.mobile,
+            message=cls.build_transfer(token),
             token_id=token.id,
             sms_type="confirmation",
         )

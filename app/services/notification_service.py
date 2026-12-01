@@ -78,6 +78,18 @@ def patient_history(token) -> dict:
     }
 
 
+def referral_info(token):
+    """Where a referred patient came from, or None."""
+    source = token.transferred_from
+    if source is None:
+        return None
+    return {
+        "token_number": source.token_number,
+        "service":      source.service_type.name,
+        "note":         source.condition_summary,
+    }
+
+
 def serving_payload(token) -> dict:
     """What the staff console needs to show the patient being served."""
     return {
@@ -85,6 +97,8 @@ def serving_payload(token) -> dict:
         "token_number":    token.token_number,
         "customer_name":   token.display_name,
         "service":         token.service_type.name,
+        "service_type_id": token.service_type_id,
+        "referred_from":   referral_info(token),
         "status":          token.status.value,
         "is_priority":     token.is_priority,
         "priority_reason": token.priority_reason.value,

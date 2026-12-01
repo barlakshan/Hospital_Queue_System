@@ -148,6 +148,58 @@
     </div>
   </div>
 </div>
+
+<style>
+  .pb-dialog { border:0.5px solid #d1d2d5; border-radius:12px; padding:20px; width:min(420px, 92vw); }
+  .pb-dialog::backdrop { background:rgba(0,0,0,.4); }
+  .pb-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+</style>
+
+<dialog class="pb-dialog" id="priority-dialog" aria-labelledby="priority-title">
+  <form id="priority-form">
+    <div class="pb-card-title mb-3" id="priority-title">Set priority</div>
+    <p class="text-muted" id="priority-patient" style="font-size:13px;"></p>
+    <label class="pb-form-label" for="priority-reason">Priority</label>
+    <select class="pb-form-control" id="priority-reason">
+      <option value="NONE">Normal (no priority)</option>
+      {% for reason in priority_reasons %}
+      <option value="{{ reason.name }}">{{ reason.value|title }}</option>
+      {% endfor %}
+    </select>
+    <div class="pb-dialog-actions">
+      <button type="button" class="btn-pb-outline" data-action="close-dialog">Cancel</button>
+      <button type="submit" class="btn-pb-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="pb-dialog" id="transfer-dialog" aria-labelledby="transfer-title">
+  <form id="transfer-form">
+    <div class="pb-card-title mb-3" id="transfer-title">Refer to another queue</div>
+    <p class="text-muted" id="transfer-patient" style="font-size:13px;"></p>
+    <label class="pb-form-label" for="transfer-service">Department / service</label>
+    <select class="pb-form-control mb-3" id="transfer-service" required>
+      <option value="">Select…</option>
+      {% for service in referral_services %}
+      <option value="{{ service.id }}">{% if service.department %}{{ service.department }} - {% endif %}{{ service.name }}</option>
+      {% endfor %}
+    </select>
+    <label class="pb-form-label" for="transfer-priority">Priority in the new queue</label>
+    <select class="pb-form-control mb-3" id="transfer-priority">
+      <option value="">Keep as it is</option>
+      <option value="NONE">Normal (no priority)</option>
+      {% for reason in priority_reasons %}
+      <option value="{{ reason.name }}">{{ reason.value|title }}</option>
+      {% endfor %}
+    </select>
+    <label class="pb-form-label" for="transfer-note">Note for the next department (optional)</label>
+    <textarea class="pb-form-control" id="transfer-note" rows="3" maxlength="500"></textarea>
+    <div class="pb-dialog-actions">
+      <button type="button" class="btn-pb-outline" data-action="close-dialog">Cancel</button>
+      <button type="submit" class="btn-pb-primary" id="transfer-submit">Refer and send new number</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

@@ -12,7 +12,7 @@
     <div class="pb-page-title">Departments &amp; Services</div>
     <div class="pb-page-sub">Manage the services available on patient forms and in User Management.</div>
   </div>
-  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
+  <a href="{{ url_for('index') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
 </div>
 
 <section class="pb-card mb-4" style="max-width:760px;">
@@ -116,7 +116,7 @@
                 {{ 'Deactivate' if service.is_active else 'Activate' }}
               </button>
             </form>
-            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-confirm="Permanently delete this service? Services linked to records cannot be deleted.">
+            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-delete-service="{{ service.name }}">
               <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Delete</button>
             </form>
           </td>
@@ -128,4 +128,39 @@
     </table>
   </div>
 </section>
+
+<dialog id="delete-service-dialog" aria-labelledby="delete-service-title"
+        style="border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.25);">
+  <h2 id="delete-service-title" style="font-size:16px;margin-bottom:8px;">
+    <i class="ti ti-alert-triangle" style="color:var(--pb-red);margin-right:6px"></i>Delete service?
+  </h2>
+  <p style="font-size:13px;margin-bottom:6px;">Do you want to delete <strong id="delete-service-name"></strong>?</p>
+  <p class="text-muted" style="font-size:12px;">Only the service is deleted. Patient records and history are kept. This cannot be undone.</p>
+  <form method="dialog" class="d-flex justify-content-end gap-2">
+    <button type="submit" class="btn-pb-outline" value="no" autofocus>No</button>
+    <button type="submit" class="btn-pb-danger" value="yes">Yes</button>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  (() => {
+    const dialog = document.getElementById('delete-service-dialog');
+    let pendingForm = null;
+    document.querySelectorAll('form[data-delete-service]').forEach(form => {
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        pendingForm = form;
+        document.getElementById('delete-service-name').textContent = form.dataset.deleteService;
+        dialog.returnValue = '';
+        dialog.showModal();
+      });
+    });
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'yes' && pendingForm) pendingForm.submit();
+      pendingForm = null;
+    });
+  })();
+</script>
 {% endblock %}

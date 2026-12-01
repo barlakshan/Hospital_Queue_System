@@ -6,5 +6,6 @@ display_bp      = Blueprint("display",       __name__, url_prefix="")
 officer_bp      = Blueprint("officer",       __name__, url_prefix="/officer")
 admin_view_bp   = Blueprint("admin_view",    __name__, url_prefix="/admin")
 manager_view_bp = Blueprint("manager_view",  __name__, url_prefix="/manager")
+hod_view_bp     = Blueprint("hod_view",      __name__, url_prefix="/hod")
 
-from app.views import auth_view, customer, display, officer, admin_view, manager_view  # noqa
+from app.views import auth_view, customer, display, officer, admin_view, manager_view, hod_view  # noqa

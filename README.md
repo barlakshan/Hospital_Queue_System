@@ -2,7 +2,7 @@
 
 ## Overview
 
-This Flask application adapts the existing queue platform for hospital outpatient and service queues. Patients can register from a location QR code or through reception, receive a token and estimated wait, follow live status on their phone, and submit feedback after service. Staff call patients from department queues, while managers and administrators review activity and configure services.
+This Flask application adapts the existing queue platform for hospital outpatient and service queues. Patients can scan the hospital QR code or register through reception, receive a token and estimated wait, follow live status on their phone, and submit feedback after service. Staff call patients from department queues, while managers and administrators review activity and configure services.
 
 The queue stores the patient's name and mobile number, plus short condition summaries that staff record per visit. It is not an electronic health record. Agree with your data-protection officer which roles may see condition summaries and how long patient records are kept (see `flask purge-patients`). Multi-step visits and HIS/appointment integration are not included.
 
@@ -27,14 +27,15 @@ Each mobile number can hold one open token per service and at most `MAX_TOKENS_P
 
 ## Roles
 
-- **Admin** — manage locations, users, departments/services, QR codes, audit logs, and analytics.
+- **Admin** — manage locations, users, departments/services, the hospital QR code, audit logs, and analytics.
 - **OPD** and **Pharmacy** — work the services assigned to each role.
 - **Dentist**, **Cardiologists**, and **Dermatologists** — work their assigned service queues and see appointment requests for those services.
 - **Location Manager** — operations dashboard, analytics, patients and OPD/Pharmacy staff for one location. Admins can open the same pages for any location from **Hospital Locations → Operations**.
+- **Head of Department** — hospital-wide: manages all departments and services, and creates, edits and deactivates doctor accounts (including password resets) and assigns them to locations and counters/rooms. Cannot manage locations, other accounts, patients or audit logs.
 
 The existing internal route and database identifiers (`branch`, `customer`, and legacy role names) remain for compatibility; the user-facing interface describes hospital locations, patients, and hospital staff roles.
 
-Admins create staff accounts with one of the roles above; every role except Admin must belong to a location. Accounts whose password was set by an admin or manager must choose their own password at first sign-in. Patient appointment requests are listed on the Admin dashboard and only on staff dashboards assigned to the selected service, scoped to the staff member's location when assigned.
+Admins create staff accounts with one of the roles above; every role except Admin and Head of Department must belong to a location. Accounts whose password was set by an admin, manager or Head of Department must choose their own password at first sign-in. Patient appointment requests are listed on the Admin dashboard and only on staff dashboards assigned to the selected service, scoped to the staff member's location when assigned.
 
 ## Architecture
 
@@ -112,11 +113,11 @@ Set a strong `SECRET_KEY`, `BASE_URL`, `DB_PASSWORD`/`DB_ROOT_PASSWORD`, HTTPS, 
 - `ALLOW_SELF_DECLARED_PRIORITY`, `MAX_TOKENS_PER_MOBILE_PER_DAY` — public registration rules
 - `SMS_PROVIDER` — `mock`, `dialog`, `mobitel`, `textlk`, or `twilio`
 - Provider credentials and sender IDs — see `.env.example`
-- `BASE_URL` — public base URL embedded in QR registration pages; when unset, QR codes use the host from the page that generates them, and in production SMS carry no live-status link
+- `BASE_URL` — public base URL embedded in the hospital QR code; set it before printing the code. When unset, the QR code uses the host of the page that displays it, and in production SMS carry no live-status link
 
 ## Patient journey
 
-1. Scan the QR code for a hospital location or register at reception.
+1. Scan the hospital QR code to request an appointment (choosing the location on the form), or join the patient queue from that page or at reception.
 2. Enter name and mobile number, select a department/service, and indicate a priority category if applicable.
 3. Receive a token, queue position, and estimated wait; the status page refreshes while waiting.
 4. Receive an SMS when staff call the token and proceed to the assigned room or counter.
@@ -162,8 +163,6 @@ Patients can also open `/appointments/` to request an appointment for an active 
 - `flask retry-sms` — re-send SMS that failed in the last 10 minutes (run every few minutes)
 - `flask purge-patients --older-than DAYS [--confirm]` — delete patients with no visit in DAYS days
 - `flask clean-data --confirm` — delete everything except Admin accounts
-- `flask generate-qr --branch CODE` — generate a location registration QR code
-- `flask generate-qr --all` — generate QR codes for all active locations
 
 ## Tests
 

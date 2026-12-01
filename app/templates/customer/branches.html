@@ -21,7 +21,7 @@
         <a class="btn-pb-outline" href="{{ url_for('customer.register', branch_code=branch.code) }}">
           Join the patient queue — {{ branch.name }}{% if branch.city %} · {{ branch.city }}{% endif %}
         </a>
-        <a class="btn-pb-outline" href="{{ url_for('customer.appointment_request', branch_code=branch.code) }}">
+        <a class="btn-pb-outline" href="{{ url_for('customer.appointments', branch_code=branch.code) }}">
           Request a doctor appointment
         </a>
       </div>

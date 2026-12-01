@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if doctor else 'New' }} Doctor — Head of Department{% endblock %}
+
+{% block content %}
+{# After a rejected submission, show what was typed rather than the saved values. #}
+{% set posted = request.method == 'POST' %}
+<div class="pb-page-header">
+  <div>
+    <div class="pb-page-title">{{ 'Edit Doctor' if doctor else 'New Doctor' }}</div>
+    <div class="pb-page-sub">Account, specialty, services, hospital location and counter</div>
+  </div>
+  <a href="{{ url_for('hod_view.doctors') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
+</div>
+
+<div class="pb-card" style="max-width:760px;">
+  <div class="pb-card-header">
+    <div class="pb-card-title">Doctor details</div>
+  </div>
+  <div class="pb-card-body">
+    <form method="POST">
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="employee_id">Employee ID *</label>
+        <input id="employee_id" name="employee_id" class="pb-form-control" type="text" maxlength="20" value="{{ request.form.get('employee_id', '') if posted else (doctor.employee_id if doctor else '') }}" required>
+      </div>
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="full_name">Full name *</label>
+        <input id="full_name" name="full_name" class="pb-form-control" type="text" maxlength="120" value="{{ request.form.get('full_name', '') if posted else (doctor.full_name if doctor else '') }}" required>
+      </div>
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="email">Email *</label>
+        <input id="email" name="email" class="pb-form-control" type="email" maxlength="120" value="{{ request.form.get('email', '') if posted else (doctor.email if doctor else '') }}" required>
+      </div>
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="password">Password {% if doctor %}(leave blank to keep current){% else %}*{% endif %}</label>
+        <input id="password" name="password" class="pb-form-control" type="password" autocomplete="new-password" {% if not doctor %}required{% endif %}>
+        <div class="text-muted" style="font-size:12px;">The doctor must choose their own password at next sign-in.</div>
+      </div>
+      <div class="pb-form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div>
+          <label class="pb-form-label" for="role">Specialty *</label>
+          {% set current_role = request.form.get('role') if posted else (doctor.role.name if doctor else '') %}
+          <select id="role" name="role" class="pb-form-control" required>
+            <option value="">Select specialty</option>
+            {% for role in roles %}
+            <option value="{{ role.name }}" {% if current_role == role.name %}selected{% endif %}>{{ role|role_label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="pb-form-label" for="branch_id">Hospital location *</label>
+          {% set current_branch = request.form.get('branch_id') if posted else (doctor.branch_id|string if doctor else '') %}
+          <select id="branch_id" name="branch_id" class="pb-form-control" required>
+            <option value="">Select location</option>
+            {% for branch in branches %}
+            <option value="{{ branch.id }}" {% if current_branch == branch.id|string %}selected{% endif %}>{{ branch.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="counter">Counter / room</label>
+        <input id="counter" name="counter" class="pb-form-control" type="text" maxlength="{{ counter_max }}" placeholder="e.g. Room 3" autocomplete="off" value="{{ request.form.get('counter', '') if posted else counter_label }}">
+        <div class="text-muted" style="font-size:12px;">Patients see this when they are called. Leave blank for none.</div>
+      </div>
+      <div class="pb-form-group">
+        <div class="pb-form-label">Services this doctor can handle *</div>
+        <div class="d-flex flex-wrap gap-3">
+          {% set posted_ids = request.form.getlist('service_ids') %}
+          {% for service in services %}
+          <label class="form-check-label">
+            <input class="form-check-input me-1" type="checkbox" name="service_ids" value="{{ service.id }}" {% if ((service.id|string in posted_ids) if posted else (service.id in selected_service_ids)) %}checked{% endif %}>
+            {{ service.name }}{% if service.department %} <span class="text-muted">({{ service.department }})</span>{% endif %}
+          </label>
+          {% else %}
+          <span class="text-muted">No active services available.</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% if doctor %}
+      <div class="pb-form-group">
+        <label class="pb-form-label"><input type="checkbox" name="is_active" value="1" {% if (request.form.get('is_active') if posted else doctor.is_active) %}checked{% endif %}> Active</label>
+      </div>
+      {% endif %}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="submit" class="btn-pb-primary">{{ 'Update doctor' if doctor else 'Create doctor' }}</button>
+        <a href="{{ url_for('hod_view.doctors') }}" class="btn-pb-outline">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

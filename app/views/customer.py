@@ -22,21 +22,21 @@ def register(branch_code):
 
 
 @customer_bp.route("/appointments/")
-def appointment_branches():
+@customer_bp.route("/appointments/<string:branch_code>")
+def appointments(branch_code=None):
+    """Appointment form; the hospital QR code opens it without a location."""
     branches = (Branch.query.filter_by(is_active=True)
                 .order_by(Branch.name).all())
-    if len(branches) == 1:
-        return redirect(url_for("customer.appointment_request", branch_code=branches[0].code))
-    return render_template("customer/appointment_branches.html", branches=branches)
-
-
-@customer_bp.route("/appointments/<string:branch_code>")
-def appointment_request(branch_code):
-    branch = Branch.query.filter_by(code=branch_code.upper(), is_active=True).first_or_404()
+    selected = None
+    if branch_code:
+        selected = Branch.query.filter_by(code=branch_code.upper(), is_active=True).first_or_404()
+    elif len(branches) == 1:
+        selected = branches[0]
     services = ServiceType.query.filter_by(is_active=True).order_by(ServiceType.name).all()
     return render_template(
         "customer/appointment_request.html",
-        branch=branch,
+        branches=branches,
+        selected=selected,
         services=services,
     )
 
@@ -46,6 +46,11 @@ def token_page(token_ref):
     # Public page: addressed by an unguessable reference, never the
     # sequential database id.
     token = QueueToken.query.filter_by(public_ref=token_ref).first_or_404()
+    # A referred patient's earlier link leads to their current ticket.
+    if token.transferred_to:
+        while token.transferred_to:
+            token = token.transferred_to
+        return redirect(url_for("customer.token_page", token_ref=token.public_ref))
     position  = QueueService.get_position(token)
     mobile    = token.customer.mobile
     # Reveal only the last two digits of the mobile number.
@@ -57,6 +62,8 @@ def token_page(token_ref):
         department_name=token.service_type.department_name,
         branch_name=token.branch.name,
         mobile_masked=masked,
+        referred_from=(token.transferred_from.service_type.name
+                       if token.transferred_from else None),
         position=position,
         estimated_wait=QueueService.estimate_wait(token, position),
         is_priority=token.is_priority,

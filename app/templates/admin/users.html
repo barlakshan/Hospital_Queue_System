@@ -10,6 +10,7 @@
   'cardiologists': 'Cardiologists',
   'dermatologists': 'Dermatologists',
   'branch_manager': 'Department / Operations Manager',
+  'head_of_department': 'Head of Department',
   'lobby_officer': 'Reception / OPD Staff',
   'loan_officer': 'Department Staff',
   'specialist_doctor': 'Specialist Doctor'
@@ -22,6 +23,7 @@
   'cardiologists': 'dark',
   'dermatologists': 'dark',
   'branch_manager': 'yellow',
+  'head_of_department': 'red',
   'lobby_officer': 'green',
   'loan_officer': 'dark',
   'specialist_doctor': 'dark'
@@ -63,7 +65,7 @@
           </span>
         </td>
         <td>
-          {% if user.role.value in ['admin', 'branch_manager'] %}
+          {% if user.role.value in ['admin', 'branch_manager', 'head_of_department'] %}
             All services
           {% elif user.assigned_services %}
             {{ user.assigned_services | map(attribute='name') | join(', ') }}

@@ -28,13 +28,15 @@ A plain `python -m pytest` does not run these tests.
 | PAT-04 | An invalid mobile number is rejected |
 | PAT-05 | A patient requests an appointment and sees a confirmation |
 | STF-01 | Full visit: register, call, start, complete, rate |
-| STF-02 | A visit cannot be completed without a condition summary |
+| STF-02 | A visit can be completed without a condition summary |
 | STF-03 | A confirmed priority patient is called first |
 | STF-04 | An absent patient can be marked no-show |
 | STF-05 | The display screen shows the called token and counter, not the name |
 | STF-06 | Staff can schedule an appointment request |
 | STF-07 | New appointment requests appear on staff and admin dashboards without a reload |
 | STF-08 | The serving officer sees a returning patient's earlier visit notes |
+| STF-09 | Staff can refer a patient to another service; the patient gets the new number |
+| STF-10 | Staff can give priority to a selected waiting patient |
 | AUTH-01 | A wrong password is refused |
 | AUTH-02 | Admin, manager and OPD staff land on their own dashboards |
 | AUTH-03 | Signing out ends the session |

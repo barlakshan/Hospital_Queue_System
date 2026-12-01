@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Doctors — Head of Department{% endblock %}
+
+{% block content %}
+<div class="pb-page-header">
+  <div>
+    <div class="pb-page-title">Doctors</div>
+    <div class="pb-page-sub">Manage doctor accounts, their services, hospital locations and counters</div>
+  </div>
+</div>
+
+<div class="pb-card">
+  <div class="pb-card-header">
+    <div class="pb-card-title">All doctors</div>
+    <a href="{{ url_for('hod_view.doctor_new') }}" class="btn-pb-primary" style="margin-left:auto;">New doctor</a>
+  </div>
+  <table class="pb-table">
+    <thead>
+      <tr><th>Employee ID</th><th>Name</th><th>Email</th><th>Specialty</th><th>Services</th><th>Location</th><th>Counter</th><th>Status</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for doctor in doctors %}
+      <tr>
+        <td><strong>{{ doctor.employee_id }}</strong></td>
+        <td>{{ doctor.full_name }}</td>
+        <td>{{ doctor.email }}</td>
+        <td><span class="pb-badge dark">{{ doctor.role|role_label }}</span></td>
+        <td>{{ doctor.assigned_services | selectattr('is_active') | map(attribute='name') | join(', ') or doctor.allowed_service_codes | join(', ') or 'None assigned' }}</td>
+        <td>{{ doctor.branch.name if doctor.branch else '-' }}</td>
+        <td>{{ counters[doctor.id].label if counters[doctor.id] else '-' }}</td>
+        <td><span class="pb-badge {{ 'green' if doctor.is_active else 'dark' }}">{{ 'Active' if doctor.is_active else 'Inactive' }}</span></td>
+        <td style="white-space:nowrap;">
+          <a href="{{ url_for('hod_view.doctor_edit', user_id=doctor.id) }}" class="btn-pb-outline" style="padding:6px 10px;">Edit</a>
+          {% if doctor.is_active %}
+          <form action="{{ url_for('hod_view.doctor_deactivate', user_id=doctor.id) }}" method="POST" style="display:inline;">
+            <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Deactivate</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="text-center py-4 text-muted">No doctors have been added yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -13,7 +13,8 @@
 <div class="pb-card">
   <div class="pb-card-header">
     <div class="pb-card-title">Locations</div>
-    <a href="/admin/branches/new" class="btn-pb-primary" style="margin-left:auto;">New location</a>
+    <a href="{{ url_for('manager_view.hospital_qr') }}" class="btn-pb-outline" style="margin-left:auto;">Hospital QR code</a>
+    <a href="/admin/branches/new" class="btn-pb-primary" style="margin-left:8px;">New location</a>
   </div>
   <table class="pb-table">
     <thead>
@@ -36,7 +37,6 @@
         <td><span class="badge" style="background:{% if branch.is_active %}#10b981{% else %}#6b7280{% endif %}">{{ "Active" if branch.is_active else "Inactive" }}</span></td>
         <td style="text-align:right;">
           <a href="{{ url_for('display.screen', branch_code=branch.code) }}" target="_blank" class="btn-pb-outline" style="padding:6px 10px;">Live screen</a>
-          <a href="{{ url_for('admin_view.branch_qr', branch_id=branch.id) }}" class="btn-pb-outline" style="padding:6px 10px;margin-left:6px;">QR</a>
           <a href="{{ url_for('manager_view.dashboard', branch_id=branch.id) }}" class="btn-pb-outline" style="padding:6px 10px;margin-left:6px;">Operations</a>
           <a href="/admin/branches/{{ branch.id }}/edit" class="btn-pb-outline" style="padding:6px 10px;margin-left:6px;">Edit</a>
           {% if branch.is_active %}

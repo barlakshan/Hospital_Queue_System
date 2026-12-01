@@ -7,6 +7,7 @@ from app.services import metrics, reviews as review_service, user_service
 from app.services.audit_service import AuditService
 from app.services.user_service import UserInputError
 from app.utils.decorators import audit_action, require_role
+from app.utils.qr_generator import hospital_qr_data_uri, hospital_qr_payload
 from app.utils.timeutil import local_today
 from app.extensions import db
 from sqlalchemy import func
@@ -371,24 +372,9 @@ def other_queue():
 @manager_view_bp.route("/qr")
 @manager_view_bp.route("/qr/")
 @login_required
-def branch_qr():
-    branch = current_user.branch
-    if not branch and current_user.role == UserRole.ADMIN:
-        flash("Select a branch before viewing the QR code.", "danger")
-        return redirect(url_for("admin_view.branches"))
-    if not branch:
-        flash("No branch is assigned to this account.", "danger")
-        return redirect(url_for("index"))
-
-    try:
-        from app.utils.qr_generator import generate_branch_qr, branch_qr_image_url
-        generate_branch_qr(branch)
-    except Exception:
-        from flask import current_app
-        current_app.logger.exception("QR generation failed for branch %s", branch.id)
-
+def hospital_qr():
     return render_template(
-        "manager/branch_qr.html",
-        branch=branch,
-        qr_image_url=branch_qr_image_url(branch),
+        "hospital_qr.html",
+        qr_image_url=hospital_qr_data_uri(),
+        qr_target_url=hospital_qr_payload(),
     )

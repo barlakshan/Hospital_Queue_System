@@ -61,6 +61,13 @@ class QueueToken(db.Model):
     served_at          = db.Column(db.DateTime, nullable=True)
     completed_at       = db.Column(db.DateTime, nullable=True)
     queue_date         = db.Column(db.Date, default=local_today)
+    # The ticket this one replaced when staff referred the patient to
+    # another department or service.
+    transferred_from_id = db.Column(
+        db.Integer,
+        db.ForeignKey("queue_tokens.id", ondelete="SET NULL",
+                      name="fk_queue_tokens_transferred_from_id"),
+        nullable=True)
 
     branch            = db.relationship("Branch", back_populates="tokens")
     customer          = db.relationship("Customer", back_populates="tokens")
@@ -68,6 +75,9 @@ class QueueToken(db.Model):
     counter           = db.relationship("Counter", back_populates="tokens")
     served_by_officer = db.relationship("User", back_populates="tokens_served",
                                          foreign_keys=[served_by])
+    transferred_from = db.relationship(
+        "QueueToken", remote_side=[id], foreign_keys=[transferred_from_id],
+        backref=db.backref("transferred_to", uselist=False))
     sms_logs    = db.relationship("SmsLog", back_populates="token", lazy="dynamic")
     rating      = db.relationship("SatisfactionRating", back_populates="token", uselist=False)
     audit_logs  = db.relationship("AuditLog", back_populates="token", lazy="dynamic")
@@ -76,6 +86,8 @@ class QueueToken(db.Model):
         db.UniqueConstraint("branch_id", "service_type_id", "token_number", "queue_date",
                             name="uq_token_per_service_per_day"),
         db.UniqueConstraint("public_ref", name="uq_queue_tokens_public_ref"),
+        # A ticket can be referred onwards only once.
+        db.UniqueConstraint("transferred_from_id", name="uq_queue_tokens_transferred_from_id"),
         db.Index("ix_tokens_branch_date_status", "branch_id", "queue_date", "status"),
         db.Index("ix_tokens_customer", "customer_id"),
         db.Index("ix_tokens_served_by", "served_by"),

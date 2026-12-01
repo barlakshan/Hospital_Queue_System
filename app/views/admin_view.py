@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for, flash, send_file
+from flask import current_app, render_template, request, redirect, url_for, flash, send_file
 from flask_login import login_required, current_user
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
@@ -9,14 +9,16 @@ from app.models import (
     Branch, User, UserRole, QueueToken, Customer, AuditLog, SatisfactionRating, ServiceType,
 )
 from app.services import metrics, user_service
+from app.services.analytics_export import build_analytics_workbook
 from app.services.audit_service import AuditService
+from app.services.notification_service import build_display_state
 from app.services.user_service import UserInputError
 from app.utils.decorators import require_role, audit_action
 from app.utils.timeutil import local_today, to_local
 from app.utils.validators import validate_branch_code, validate_branch_fields
 from app.extensions import db
 from sqlalchemy import func, or_
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import re
 import tempfile
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +33,9 @@ SERVICE_ROLE_LABELS = {
         UserRole.SPECIALIST_DOCTOR,
     )
 }
+
+# Who may use the Departments & Services pages.
+_SERVICE_MANAGERS = (UserRole.ADMIN, UserRole.HEAD_OF_DEPARTMENT)
 
 
 def _service_code(name, existing_codes):
@@ -86,7 +91,8 @@ def _validated_service_name(name, exclude_id=None):
         raise ValueError("Service name must be 80 characters or fewer.")
 
     duplicate = ServiceType.query.filter(
-        func.lower(ServiceType.name) == name.lower()
+        func.lower(ServiceType.name) == name.lower(),
+        ServiceType.is_deleted.is_(False),
     )
     if exclude_id is not None:
         duplicate = duplicate.filter(ServiceType.id != exclude_id)
@@ -322,11 +328,28 @@ def branches():
     return render_template("admin/branches.html", branches=branches)
 
 
-@admin_view_bp.route("/services", methods=["GET", "POST"])
+@admin_view_bp.route("/displays")
 @login_required
 @require_role(UserRole.ADMIN)
+def displays():
+    base = (current_app.config.get("BASE_URL") or request.url_root).rstrip("/")
+    screens = []
+    for branch in Branch.query.order_by(Branch.is_active.desc(), Branch.name).all():
+        # A deactivated location's screen is a 404, so it gets no link or counts.
+        screens.append({
+            "branch": branch,
+            "url":    base + url_for("display.screen", branch_code=branch.code) if branch.is_active else None,
+            "state":  build_display_state(branch) if branch.is_active else None,
+        })
+    return render_template("admin/displays.html", screens=screens,
+                           live_count=sum(1 for s in screens if s["url"]))
+
+
+@admin_view_bp.route("/services", methods=["GET", "POST"])
+@login_required
+@require_role(*_SERVICE_MANAGERS)
 def services():
-    services = ServiceType.query.order_by(
+    services = ServiceType.query.filter_by(is_deleted=False).order_by(
         ServiceType.is_active.desc(), ServiceType.name
     ).all()
     if request.method == "POST":
@@ -367,11 +390,23 @@ def services():
     )
 
 
+def _service_or_404(service_id):
+    return ServiceType.query.filter_by(id=service_id, is_deleted=False).first_or_404()
+
+
+def _queued_today(service):
+    return QueueToken.query.filter(
+        QueueToken.service_type_id == service.id,
+        QueueToken.queue_date == local_today(),
+        QueueToken.status.in_(OPEN_STATUSES),
+    ).count()
+
+
 @admin_view_bp.post("/services/<int:service_id>/edit")
 @login_required
-@require_role(UserRole.ADMIN)
+@require_role(*_SERVICE_MANAGERS)
 def service_edit(service_id):
-    service = db.get_or_404(ServiceType, service_id)
+    service = _service_or_404(service_id)
     try:
         name, prefix, avg_service_min, allowed_roles = _validated_service_updates(
             service, request.form
@@ -408,9 +443,9 @@ def service_edit(service_id):
 
 @admin_view_bp.post("/services/<int:service_id>/roles")
 @login_required
-@require_role(UserRole.ADMIN)
+@require_role(*_SERVICE_MANAGERS)
 def service_roles(service_id):
-    service = db.get_or_404(ServiceType, service_id)
+    service = _service_or_404(service_id)
     action = request.form.get("action")
     role = request.form.get("role", "")
     if action not in {"add", "remove"} or role not in SERVICE_ROLE_LABELS:
@@ -453,20 +488,16 @@ def service_roles(service_id):
 
 @admin_view_bp.post("/services/<int:service_id>/status")
 @login_required
-@require_role(UserRole.ADMIN)
+@require_role(*_SERVICE_MANAGERS)
 def service_status(service_id):
-    service = db.get_or_404(ServiceType, service_id)
+    service = _service_or_404(service_id)
     action = request.form.get("action")
     if action not in {"activate", "deactivate"}:
         flash("Invalid service action.", "danger")
         return redirect(url_for("admin_view.services"))
 
     if action == "deactivate":
-        pending = QueueToken.query.filter(
-            QueueToken.service_type_id == service.id,
-            QueueToken.queue_date == local_today(),
-            QueueToken.status.in_(OPEN_STATUSES),
-        ).count()
+        pending = _queued_today(service)
         if pending:
             flash(f"{pending} patient(s) are still queued for {service.name}. "
                   "Serve, transfer or mark them before deactivating the service.", "danger")
@@ -489,28 +520,33 @@ def service_status(service_id):
 
 @admin_view_bp.post("/services/<int:service_id>/delete")
 @login_required
-@require_role(UserRole.ADMIN)
+@require_role(*_SERVICE_MANAGERS)
 def service_delete(service_id):
-    service = db.get_or_404(ServiceType, service_id)
-    if (
+    """Delete the service only; records linked to it are never removed."""
+    service = _service_or_404(service_id)
+    pending = _queued_today(service)
+    if pending:
+        flash(f"{pending} patient(s) are still queued for {service.name}. "
+              "Serve, transfer or mark them before deleting the service.", "danger")
+        return redirect(url_for("admin_view.services"))
+
+    linked = bool(
         service.tokens.count()
         or service.assigned_users
         or AppointmentRequest.query.filter_by(service_type_id=service.id).first()
-    ):
-        flash(
-            "This service is linked to users or records and cannot be permanently deleted. "
-            "Deactivate it instead.",
-            "danger",
-        )
-        return redirect(url_for("admin_view.services"))
-
+    )
     db.session.add(AuditLog(
         user_id=current_user.id,
         action="delete_service",
-        payload={"service_code": service.code, "service_name": service.name},
+        payload={"service_code": service.code, "service_name": service.name,
+                 "records_kept": linked},
         ip_address=request.remote_addr,
     ))
-    db.session.delete(service)
+    if linked:
+        service.is_deleted = True
+        service.is_active = False
+    else:
+        db.session.delete(service)
     db.session.commit()
     flash(f"Service {service.name} deleted.", "success")
     return redirect(url_for("admin_view.services"))
@@ -530,23 +566,6 @@ def _user_form_service_ids(user):
             ServiceType.code.in_(allowed_codes)
         ).all()
     }
-
-
-@admin_view_bp.route("/branches/<int:branch_id>/qr")
-@login_required
-@require_role(UserRole.ADMIN)
-def branch_qr(branch_id):
-    branch = db.get_or_404(Branch, branch_id)
-    try:
-        from app.utils.qr_generator import generate_branch_qr, branch_qr_image_url
-        generate_branch_qr(branch)
-    except Exception:
-        pass
-    return render_template(
-        "admin/branch_qr.html",
-        branch=branch,
-        qr_image_url=branch_qr_image_url(branch),
-    )
 
 
 @admin_view_bp.route("/branches/new", methods=["GET", "POST"])
@@ -574,12 +593,6 @@ def branch_new():
         branch = Branch(name=name, code=code, address=address, city=city, phone=phone)
         db.session.add(branch)
         db.session.commit()
-        try:
-            from app.utils.qr_generator import generate_branch_qr
-            generate_branch_qr(branch)
-        except Exception:
-            from flask import current_app
-            current_app.logger.exception("QR generation failed for branch %s", branch.id)
         flash("Branch created successfully.", "success")
         return redirect(url_for("admin_view.branches"))
     return render_template("admin/branch_form.html", branch=None)
@@ -888,25 +901,10 @@ def export_customers():
 @require_role(UserRole.ADMIN)
 def export_analytics():
     AuditService.log(current_user.id, "export_analytics", {"url": request.path})
-    data = _admin_demand_analytics(local_today())
-    workbook = Workbook()
-    daily = workbook.active
-    daily.title = "Daily tokens (30 days)"
-    daily.append(["Date", "Tokens"])
-    for row in data["daily_stats"]:
-        daily.append([row["date"], row["tokens"]])
-    by_branch = workbook.create_sheet("By location")
-    by_branch.append(["Location", "City", "Tokens (30 days)"])
-    for row in data["branch_stats"]:
-        by_branch.append([row["label"], row["city"] or "", row["tokens"]])
-    by_service = workbook.create_sheet("By service")
-    by_service.append(["Service", "Tokens (30 days)"])
-    for row in data["service_stats"]:
-        by_service.append([row["label"], row["tokens"]])
-    for sheet in workbook.worksheets:
-        for c in sheet[1]:
-            c.font = Font(bold=True)
-    return _xlsx_response(workbook, f"hospital_analytics_{local_today().isoformat()}.xlsx")
+    today = local_today()
+    workbook = build_analytics_workbook(
+        _admin_demand_analytics(today), to_local(datetime.now(timezone.utc)))
+    return _xlsx_response(workbook, f"hospital_analytics_{today.isoformat()}.xlsx")
 
 
 @admin_view_bp.route("/audit-logs")

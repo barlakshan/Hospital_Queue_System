@@ -67,7 +67,7 @@ def test_stf_08_officer_sees_a_returning_patients_history(open_browser):
     staff.see_text("Fever, advised rest", "#patient-history")
 
 
-def test_stf_02_visit_cannot_be_completed_without_a_summary(open_browser):
+def test_stf_02_visit_can_be_completed_without_a_summary(open_browser):
     token = open_browser(mobile=True).register_patient("Nimal Perera", "0771234567")
     staff = _signed_in_officer(open_browser)
     staff.click(CALL_NEXT)
@@ -77,8 +77,8 @@ def test_stf_02_visit_cannot_be_completed_without_a_summary(open_browser):
 
     staff.click(button("Mark complete"))
 
-    staff.see_text("Enter a brief condition summary")
-    staff.see_text(token, "#serving-section")
+    staff.see_text("Service completed")
+    staff.see_text("No patient being seen", "#serving-section")
 
 
 def test_stf_03_confirmed_priority_patient_is_called_first(open_browser):
@@ -166,3 +166,39 @@ def test_stf_07_new_appointment_requests_appear_without_reload(site, open_browse
     # A status change made by staff reaches the admin as well.
     staff.click(button("Schedule"))
     admin.see_text("Scheduled", "#appointment-rows")
+
+
+def test_stf_09_officer_refers_a_patient_to_another_service(open_browser):
+    patient = open_browser(mobile=True)
+    patient.register_patient("Nimal Perera", "0771234567")
+    staff = _signed_in_officer(open_browser)
+    staff.click(CALL_NEXT)
+    staff.fill("#serving-section textarea", "Needs a blood test")
+
+    staff.click(button("Refer to another department"))
+    staff.choose("#transfer-service", "Laboratory")
+    staff.click("#transfer-submit")
+
+    staff.see_text("New number L001 sent to the patient")
+    staff.see_text("No patient being seen", "#serving-section")
+    # The patient's open page moves to the new ticket by itself.
+    patient.click("#refresh-btn")
+    patient.see_text("L001", "#token-number")
+    patient.see_text("referred from General OPD")
+
+
+def test_stf_10_officer_gives_priority_to_a_selected_patient(open_browser):
+    patient = open_browser(mobile=True)
+    patient.register_patient("Nimal Perera", "0771234567")
+    second = patient.register_patient("Kamala Silva", "0777654321")
+    staff = _signed_in_officer(open_browser)
+    staff.see_text(second, "#queue-list")
+
+    staff.click((By.XPATH, f"//div[contains(@class,'pb-queue-item')][.//div[normalize-space()='{second}']]"
+                           "//button[contains(., 'Priority')]"))
+    staff.choose("#priority-reason", "Emergency")
+    staff.click("#priority-form button[type=submit]")
+
+    staff.see_text("★ emergency", "#queue-list")
+    staff.click(CALL_NEXT)
+    staff.see_text(second, "#serving-section")

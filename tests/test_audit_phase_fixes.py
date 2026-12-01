@@ -399,7 +399,26 @@ def test_admin_exports_work(app, client):
     r = client.get("/admin/analytics/export")
     assert r.status_code == 200
     workbook = load_workbook(io.BytesIO(r.data))
-    assert "By location" in workbook.sheetnames
+    assert workbook.sheetnames == ["Summary", "Daily visits", "By location", "By service"]
+    assert workbook["Daily visits"].max_row == 31
+    assert b"/admin/analytics/export" in client.get("/admin/analytics").data
+
+
+def test_analytics_export_matches_the_data_and_keeps_names_as_text(app, client):
+    ids = seed(app)
+    register(client, ids)
+    with app.app_context():
+        db.session.get(Branch, ids["branch"]).name = "=1+1"
+        db.session.commit()
+    login(client, "admin@x.com")
+    workbook = load_workbook(io.BytesIO(client.get("/admin/analytics/export").data))
+    summary = dict(workbook["Summary"].iter_rows(min_row=2, values_only=True))
+    assert summary["Patient visits (last 30 days)"] == 1
+    assert summary["Change vs previous 30 days"] == "n/a"
+    assert summary["Visits at inactive locations (not in By location)"] == 0
+    name = workbook["By location"]["A2"]
+    assert (name.value, name.data_type) == ("=1+1", "s")
+    assert workbook["By location"]["D2"].value == 1
 
 
 def test_admin_can_open_manager_pages_for_a_chosen_location(app, client):

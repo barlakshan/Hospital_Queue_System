@@ -14,6 +14,8 @@ class UserRole(enum.Enum):
     CARDIOLOGISTS  = "cardiologists"
     DERMATOLOGISTS = "dermatologists"
     BRANCH_MANAGER = "branch_manager"   # shown as "Location Manager"
+    # Hospital-wide: all departments, services and doctors.
+    HEAD_OF_DEPARTMENT = "head_of_department"
 
     # Kept for existing databases; new accounts use the roles above.
     LOBBY_OFFICER  = "lobby_officer"
@@ -29,6 +31,7 @@ ROLE_LABELS = {
     UserRole.CARDIOLOGISTS: "Cardiologists",
     UserRole.DERMATOLOGISTS: "Dermatologists",
     UserRole.BRANCH_MANAGER: "Location Manager",
+    UserRole.HEAD_OF_DEPARTMENT: "Head of Department",
     UserRole.LOBBY_OFFICER: "Lobby Officer (legacy)",
     UserRole.LOAN_OFFICER: "Loan Officer (legacy)",
     UserRole.SPECIALIST_DOCTOR: "Specialist Doctor (legacy)",
@@ -50,6 +53,7 @@ ASSIGNABLE_ROLES = (
     UserRole.ADMIN,
     *SERVICE_ROLES,
     UserRole.BRANCH_MANAGER,
+    UserRole.HEAD_OF_DEPARTMENT,
 )
 # Everyone who may use the staff console and queue actions.
 STAFF_ROLES = (

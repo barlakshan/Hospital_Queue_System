@@ -12,7 +12,7 @@ from app.models import (
     ServiceType, TokenStatus, UserRole, legacy_service_role,
 )
 from app.services.notification_service import (
-    build_display_state, push_appointments_changed, serving_payload,
+    build_display_state, push_appointments_changed, referral_info, serving_payload,
 )
 from app.services.queue_service import QueueService, TokenActionError
 from app.utils.decorators import audit_action, require_role
@@ -311,6 +311,8 @@ def token_status(token_ref):
         "branch":         token.branch.name,
         "counter":        token.counter.label if token.counter else None,
         "called_at":      iso_local(token.called_at),
+        "transferred_to": (token.transferred_to.public_ref
+                           if token.transferred_to else None),
     })
 
 
@@ -435,6 +437,43 @@ def upgrade_priority(token_id):
     return jsonify({"message": message, "token": token.token_number})
 
 
+@queue_bp.post("/token/<int:token_id>/transfer")
+@login_required
+@require_role(*STAFF_ROLES)
+@audit_action("transfer_token")
+def transfer_token(token_id):
+    """Refer a patient to another department or service queue."""
+    data = _json_dict() or {}
+    try:
+        service_type_id = int(data.get("service_type_id"))
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({"error": "Select a department or service"}), 400
+
+    priority_reason = None
+    if data.get("priority_reason"):
+        try:
+            priority_reason = PriorityReason[str(data["priority_reason"]).upper()]
+        except KeyError:
+            return jsonify({"error": f"Invalid priority reason. Choose {PRIORITY_CHOICES}."}), 400
+
+    note = data.get("note")
+    if note is not None:
+        if not isinstance(note, str):
+            return jsonify({"error": "Referral note must be text."}), 400
+        note = note.strip()
+        if len(note) > 500:
+            return jsonify({"error": "Referral note must be 500 characters or fewer."}), 400
+
+    token = QueueService.transfer_token(
+        token_id, service_type_id, current_user, priority_reason, note or None)
+    return jsonify({
+        "message":   "Patient referred",
+        "token":     token.transferred_from.token_number,
+        "new_token": token.token_number,
+        "service":   token.service_type.name,
+    })
+
+
 @queue_bp.get("/waiting")
 @login_required
 @require_role(*STAFF_ROLES)
@@ -454,6 +493,8 @@ def get_waiting():
         "customer_name":      t.display_name,
         "service":            t.service_type.name,
         "service_code":       t.service_type.code,
+        "service_type_id":    t.service_type_id,
+        "referred_from":      referral_info(t),
         "is_priority":        t.is_priority,
         "priority_reason":    t.priority_reason.value,
         "priority_requested": t.priority_requested.value if t.priority_requested else None,

@@ -41,7 +41,7 @@ def create_branch():
     if not data.get("name") or not data.get("code"):
         return jsonify({"error": "Name and code are required"}), 400
     code = str(data["code"]).strip().upper()
-    # The code is used in URLs and as a QR filename: restrict it strictly.
+    # The code is used in URLs: restrict it strictly.
     error = validate_branch_code(code) or validate_branch_fields(data)
     if error:
         return jsonify({"error": error}), 400
@@ -53,11 +53,6 @@ def create_branch():
     )
     db.session.add(branch)
     db.session.commit()
-    try:
-        from app.utils.qr_generator import generate_branch_qr
-        generate_branch_qr(branch)
-    except Exception:
-        current_app.logger.exception("QR generation failed for branch %s", branch.id)
     return jsonify({"id": branch.id, "code": branch.code, "name": branch.name}), 201
 
 
@@ -272,24 +267,6 @@ def audit_logs():
     })
 
 
-@admin_bp.get("/qr/<int:branch_id>")
-@login_required
-@require_role(UserRole.ADMIN, UserRole.BRANCH_MANAGER)
-def generate_qr_code(branch_id):
-    """Generate QR code for a branch."""
-    branch = db.get_or_404(Branch, branch_id)
-    if current_user.role != UserRole.ADMIN and current_user.branch_id != branch.id:
-        return jsonify({"error": "Access denied"}), 403
-    try:
-        from app.utils.qr_generator import generate_branch_qr
-        generate_branch_qr(branch)
-        return jsonify({"qr_code_path": f"/static/qrcodes/{branch.code}.png",
-                        "branch_code": branch.code}), 200
-    except Exception:
-        current_app.logger.exception("QR generation failed for branch %s", branch.id)
-        return jsonify({"error": "QR generation failed"}), 500
-
-
 @admin_bp.get("/customers")
 @login_required
 @require_role(UserRole.ADMIN)
@@ -312,19 +289,6 @@ def list_customers():
         } for c, v in rows.items],
         "total": rows.total, "pages": rows.pages, "page": page,
     })
-
-
-@admin_bp.post("/qr/<int:branch_id>")
-@login_required
-@require_role(UserRole.ADMIN, UserRole.BRANCH_MANAGER)
-def regen_qr(branch_id):
-    branch = db.get_or_404(Branch, branch_id)
-    if current_user.role != UserRole.ADMIN and current_user.branch_id != branch.id:
-        return jsonify({"error": "Access denied"}), 403
-    from app.utils.qr_generator import generate_branch_qr
-    generate_branch_qr(branch)
-    return jsonify({"message": "QR regenerated",
-                    "path": f"/static/qrcodes/{branch.code}.png"})
 
 
 @admin_bp.post("/counters")

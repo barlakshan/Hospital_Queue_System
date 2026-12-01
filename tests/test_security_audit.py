@@ -103,15 +103,6 @@ def test_deactivated_user_session_is_revoked(client):
     assert client.get("/api/auth/me").status_code in (302, 401)
 
 
-def test_admin_qr_endpoint_does_not_crash_and_hides_paths(client):
-    with client.application.app_context():
-        a, _, _ = _seed()
-    _login(client, "admin@x.com")
-    r = client.get(f"/api/admin/qr/{a}")
-    assert r.status_code == 200
-    assert r.get_json()["qr_code_path"].startswith("/static/")
-
-
 def test_branch_code_path_traversal_rejected(client):
     with client.application.app_context():
         _seed()
@@ -183,3 +174,13 @@ def test_token_page_masks_mobile_and_headers_present(client):
     assert r.status_code == 200
     assert b"+94771" not in r.data
     assert r.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_waiting_area_displays_page_is_admin_only(client):
+    with client.application.app_context():
+        _seed()
+    assert client.get("/admin/displays").status_code != 200
+    _login(client, "admin@x.com")
+    r = client.get("/admin/displays")
+    assert r.status_code == 200
+    assert b"Open display screen" in r.data

@@ -3,7 +3,7 @@ from flask_login import login_required, current_user
 from app.views import officer_bp
 from app.models import (
     DOCTOR_ROLES, STAFF_ROLES, AppointmentRequest, AppointmentStatus, Counter,
-    QueueToken, SatisfactionRating, ServiceType, TokenStatus,
+    PriorityReason, QueueToken, SatisfactionRating, ServiceType, TokenStatus,
 )
 from app.services import metrics
 from app.services.notification_service import serving_payload
@@ -20,7 +20,10 @@ from sqlalchemy import func
 def dashboard():
     today      = local_today()
     branch_id  = current_user.branch_id
-    counter    = Counter.query.filter_by(user_id=current_user.id, is_active=True).first()
+    # Only a counter at the current location: calls with any other are refused.
+    counter    = Counter.query.filter_by(
+        user_id=current_user.id, branch_id=branch_id, is_active=True,
+    ).order_by(Counter.id).first()
 
     # Allow officers without an assigned counter to serve from the dashboard.
     if not counter:
@@ -116,6 +119,11 @@ def dashboard():
         appointment_services=services,
         hourly_labels=hourly_labels, hourly_data=hourly_data, peak_hour=peak_hour,
         current_token=serving_payload(open_token) if open_token else None,
+        # A patient can be referred to any active service, not only this
+        # staff member's own.
+        referral_services=(ServiceType.query.filter_by(is_active=True)
+                           .order_by(ServiceType.name).all()),
+        priority_reasons=[r for r in PriorityReason if r != PriorityReason.NONE],
     )
 
 

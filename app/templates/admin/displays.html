@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Waiting-Area Displays — Melsta Hospitals{% endblock %}
+
+{% block head %}
+<style>
+  .wd-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px; }
+  .wd-card { display:flex; flex-direction:column; }
+  .wd-card.is-off { opacity:.65; }
+  .wd-head { display:flex; align-items:center; gap:12px; }
+  .wd-icon { width:40px; height:40px; flex:none; border-radius:var(--radius-md); display:flex; align-items:center;
+             justify-content:center; font-size:21px; background:var(--pb-red-light); color:var(--pb-red); }
+  .wd-card.is-off .wd-icon { background:var(--pb-dark-light); color:var(--pb-dark); }
+  .wd-name { font-size:14px; font-weight:600; line-height:1.3; }
+  .wd-meta { font-size:11px; color:#888; }
+  .wd-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
+  .wd-stat { background:var(--pb-dark-light); border-radius:var(--radius-md); padding:10px; text-align:center; }
+  .wd-stat-value { font-size:22px; font-weight:600; line-height:1.2; }
+  .wd-stat-label { font-size:11px; color:#888; }
+  .wd-url { display:flex; gap:6px; margin-bottom:10px; }
+  .wd-url input { font-size:12px; min-width:0; }
+  .wd-url button { padding:0 12px; }
+  .wd-open { justify-content:center; margin-top:auto; }
+  .wd-open:hover { color:#fff; text-decoration:none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pb-page-header">
+  <div>
+    <div class="pb-page-title"><i class="ti ti-device-tv" style="color:var(--pb-red);margin-right:8px"></i>Waiting-Area Displays</div>
+    <div class="pb-page-sub">Open each location's queue screen on its waiting-room TV. Counts are as of page load.</div>
+  </div>
+  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <span class="pb-badge green">{{ live_count }} available</span>
+  <span class="pb-badge dark">{{ screens | length }} locations</span>
+  <span class="wd-meta">Screens show token numbers and counters only, never patient names.</span>
+</div>
+
+<div class="wd-grid">
+  {% for screen in screens %}
+  {% set branch = screen.branch %}
+  <section class="pb-card wd-card {% if not screen.url %}is-off{% endif %}" aria-labelledby="wd-name-{{ branch.id }}">
+    <div class="pb-card-body d-flex flex-column h-100">
+      <div class="wd-head">
+        <div class="wd-icon"><i class="ti ti-device-tv" aria-hidden="true"></i></div>
+        <div class="flex-grow-1">
+          <div class="wd-name" id="wd-name-{{ branch.id }}">{{ branch.name }}</div>
+          <div class="wd-meta">{{ branch.code }}{% if branch.city %} · {{ branch.city }}{% endif %}</div>
+        </div>
+        <span class="pb-badge {{ 'green' if branch.is_active else 'dark' }}">{{ 'Active' if branch.is_active else 'Inactive' }}</span>
+      </div>
+
+      {% if screen.url %}
+      <div class="wd-stats">
+        <div class="wd-stat">
+          <div class="wd-stat-value">{{ screen.state.serving[0].token if screen.state.serving else '—' }}</div>
+          <div class="wd-stat-label">Latest called</div>
+        </div>
+        <div class="wd-stat">
+          <div class="wd-stat-value">{{ screen.state.waiting_count }}</div>
+          <div class="wd-stat-label">Waiting</div>
+        </div>
+      </div>
+      <div class="wd-url">
+        <input class="pb-form-control" value="{{ screen.url }}" readonly aria-label="Screen address for {{ branch.name }}">
+        <button type="button" class="btn-pb-outline" data-copy title="Copy screen address" aria-label="Copy screen address for {{ branch.name }}">
+          <i class="ti ti-copy" aria-hidden="true"></i>
+        </button>
+      </div>
+      <a href="{{ url_for('display.screen', branch_code=branch.code) }}" target="_blank" rel="noopener" class="btn-pb-primary wd-open">
+        <i class="ti ti-external-link"></i> Open display screen
+      </a>
+      {% else %}
+      <p class="wd-meta" style="margin:14px 0;">The screen is unavailable while this location is inactive.</p>
+      <a href="/admin/branches/{{ branch.id }}/edit" class="btn-pb-outline wd-open">Edit location</a>
+      {% endif %}
+    </div>
+  </section>
+  {% else %}
+  <div class="pb-card">
+    <div class="pb-card-body text-muted">No hospital locations yet. <a href="/admin/branches/new">Add a location</a> to get a display screen.</div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  document.querySelectorAll('[data-copy]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const input = button.parentElement.querySelector('input');
+      const icon = button.querySelector('i');
+      input.select();
+      try {
+        // The clipboard API is missing on plain-http LAN addresses.
+        if (navigator.clipboard) await navigator.clipboard.writeText(input.value);
+        else if (!document.execCommand('copy')) return;
+      } catch (error) {
+        return;  // The address stays selected for a manual copy.
+      }
+      icon.className = 'ti ti-check';
+      setTimeout(() => { icon.className = 'ti ti-copy'; }, 1500);
+    });
+  });
+</script>
+{% endblock %}

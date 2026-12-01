@@ -66,7 +66,6 @@
             <td>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <a href="{{ url_for('display.screen', branch_code=b.code) }}" target="_blank" class="btn-pb-outline" style="padding:4px 8px;font-size:11px;">Live screen</a>
-                <a href="{{ url_for('admin_view.branch_qr', branch_id=b.id) }}" class="btn-pb-outline" style="padding:4px 8px;font-size:11px;">QR code</a>
               </div>
             </td>
           </tr>
@@ -100,7 +99,7 @@
               {{ {
                 'admin': 'Admin', 'opd': 'OPD', 'pharmacy': 'Pharmacy',
                 'dentist': 'Dentist', 'cardiologists': 'Cardiologists',
-                'dermatologists': 'Dermatologists'
+                'dermatologists': 'Dermatologists', 'head_of_department': 'Head of Department'
               }.get(u.role.value, u.role.value.replace('_',' ').title()) }}
             </span></td>
             <td style="color:#888;font-size:12px;">{{ u.branch.name if u.branch else 'All' }}</td>

@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models import (AppointmentRequest, Branch, Counter, QueueToken,
                         SatisfactionRating, ServiceType, TokenStatus, User,
                         UserRole)
+from app.utils.qr_generator import hospital_qr_payload
 
 
 @pytest.fixture()
@@ -186,7 +187,7 @@ def test_officer_dashboard_serves_without_an_assigned_counter(client):
     assert complete.status_code == 200
 
 
-def test_registration_landing_and_qr_use_a_working_request_url(client):
+def test_registration_landing_and_hospital_qr_use_working_urls(client):
     client.application.config["BASE_URL"] = ""
     with client.application.app_context():
         branch = Branch(code="COL", name="Colombo", is_active=True)
@@ -206,15 +207,15 @@ def test_registration_landing_and_qr_use_a_working_request_url(client):
     with client.application.test_request_context(
         "/", base_url="http://127.0.0.1:5000"
     ):
-        with client.application.app_context():
-            branch = Branch.query.filter_by(code="COL").one()
-            assert branch.qr_payload() == "http://127.0.0.1:5000/register/col"
-            client.application.config["BASE_URL"] = "https://hospital.example/"
-            assert branch.qr_payload() == "https://hospital.example/register/col"
-            client.application.config["BASE_URL"] = "http://203.0.113.10"
-            assert branch.qr_payload() == "http://203.0.113.10/register/col"
+        assert hospital_qr_payload() == "http://127.0.0.1:5000/appointments/"
+        client.application.config["BASE_URL"] = "https://hospital.example/"
+        assert hospital_qr_payload() == "https://hospital.example/appointments/"
 
-    # The lowercase QR link must open the same registration form.
+    # A single location is preselected on the form the QR code opens.
+    only = client.get("/appointments/").get_data(as_text=True)
+    assert f'<option value="{branch_id}" selected>' in only
+
+    # Previously printed per-location links must still open the same registration form.
     lower = client.get("/register/col")
     assert lower.status_code == 200
     assert b"Patient Queue Registration" in lower.data
@@ -226,6 +227,11 @@ def test_registration_landing_and_qr_use_a_working_request_url(client):
     assert picker.status_code == 200
     assert b"/register/COL" in picker.data
     assert b"/register/GAL" in picker.data
+
+    # With several locations the patient chooses one on the appointment form.
+    form_page = client.get("/appointments/").get_data(as_text=True)
+    assert "Colombo" in form_page and "Galle" in form_page
+    assert " selected>" not in form_page
 
     registration = client.post(
         "/api/queue/register",
@@ -937,7 +943,7 @@ def test_admin_can_add_and_remove_service_staff_roles(client):
     assert b'<option value="opd">OPD</option>' in page.data
 
 
-def test_admin_cannot_delete_a_service_assigned_to_a_user(client):
+def test_deleting_a_linked_service_hides_it_and_keeps_the_links(client):
     with client.application.app_context():
         service = ServiceType(code="VAC", name="Vaccination", prefix="V")
         admin = User(
@@ -958,7 +964,23 @@ def test_admin_cannot_delete_a_service_assigned_to_a_user(client):
     ).status_code == 200
     assert client.post(f"/admin/services/{service_id}/delete").status_code == 302
     with client.application.app_context():
-        assert db.session.get(ServiceType, service_id) is not None
+        service = db.session.get(ServiceType, service_id)
+        assert service.is_deleted is True
+        assert service.is_active is False
+        assert len(service.assigned_users) == 1
+
+    page = client.get("/admin/services")
+    assert f"/admin/services/{service_id}/".encode() not in page.data
+    # A deleted service cannot be brought back, and its name is free again.
+    assert client.post(
+        f"/admin/services/{service_id}/status", data={"action": "activate"}
+    ).status_code == 404
+    assert client.post(
+        "/admin/services", data={"new_name": "Vaccination"}
+    ).status_code == 302
+    with client.application.app_context():
+        assert ServiceType.query.filter_by(
+            name="Vaccination", is_deleted=False).count() == 1
 
 
 def test_added_services_are_assignable_to_users_and_display_privacy_is_preserved(client):

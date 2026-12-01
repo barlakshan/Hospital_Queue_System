@@ -1,5 +1,4 @@
 """UAT: sign-in rules, administrator tasks and the location manager."""
-from pathlib import Path
 
 import pytest
 from selenium.webdriver.common.by import By
@@ -8,8 +7,6 @@ from app.models import Branch
 from uat_helpers import PASSWORD, button
 
 pytestmark = pytest.mark.uat
-
-QR_DIR = Path(__file__).resolve().parents[2] / "static" / "qrcodes"
 
 
 def _signed_in_admin(open_browser):
@@ -63,21 +60,16 @@ def test_auth_04_staff_cannot_open_admin_pages(open_browser):
 
 
 def test_adm_01_admin_adds_a_hospital_location(site, open_browser):
-    # Creating a location also writes its QR image into static/qrcodes/.
-    qr_image = QR_DIR / "UATNEW.png"
     admin = _signed_in_admin(open_browser)
     admin.go("/admin/branches/new")
-    try:
-        admin.fill("#code", "UATNEW")
-        admin.fill("#name", "Kandy Clinic")
-        admin.click(button("Create branch"))
+    admin.fill("#code", "UATNEW")
+    admin.fill("#name", "Kandy Clinic")
+    admin.click(button("Create branch"))
 
-        admin.wait(lambda d: not d.current_url.endswith("/new"), "form was not submitted")
-        admin.go("/admin/branches")
-        admin.see_text("Kandy Clinic")
-        assert site.query(lambda: Branch.query.filter_by(code="UATNEW").count()) == 1
-    finally:
-        qr_image.unlink(missing_ok=True)
+    admin.wait(lambda d: not d.current_url.endswith("/new"), "form was not submitted")
+    admin.go("/admin/branches")
+    admin.see_text("Kandy Clinic")
+    assert site.query(lambda: Branch.query.filter_by(code="UATNEW").count()) == 1
 
 
 def test_adm_02_new_staff_account_must_choose_its_own_password(open_browser):

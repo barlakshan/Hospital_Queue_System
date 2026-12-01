@@ -1,4 +1,3 @@
-import re
 
 import pytest
 
@@ -71,7 +70,7 @@ def test_manager_can_manage_officers_for_own_branch(client):
         assert created.role == UserRole.OPD
 
 
-def test_manager_can_open_branch_qr_page_for_own_branch(client):
+def test_manager_sees_the_hospital_qr_code(client):
     with client.application.app_context():
         branch = Branch(code="KUR", name="Kurunegala", is_active=True)
         db.session.add(branch)
@@ -96,19 +95,15 @@ def test_manager_can_open_branch_qr_page_for_own_branch(client):
 
     response = client.get("/manager/qr")
     assert response.status_code == 200
-    assert b"Branch registration QR" in response.data
-    # The image URL is versioned by the encoded link, so changing BASE_URL
-    # yields a new URL that browsers and nginx cannot serve from cache.
-    old_src = re.search(rb'id="branch-qr" src="([^"]+)"', response.data).group(1)
-    assert b"/static/qrcodes/KUR.png?v=" in old_src
-
+    assert b"Appointment QR" in response.data
+    # The encoded link follows BASE_URL and is not tied to the manager's branch.
     client.application.config["BASE_URL"] = "http://203.0.113.10"
-    new_src = re.search(rb'id="branch-qr" src="([^"]+)"',
-                        client.get("/manager/qr").data).group(1)
-    assert new_src != old_src
+    page = client.get("/manager/qr").data
+    assert b"http://203.0.113.10/appointments/<" in page
+    assert b'src="data:image/png;base64,' in page
 
 
-def test_staff_member_can_open_branch_qr_page_for_assigned_branch(client):
+def test_staff_member_sees_the_hospital_qr_code(client):
     with client.application.app_context():
         branch = Branch(code="GAL", name="Galle", is_active=True)
         db.session.add(branch)
@@ -133,7 +128,7 @@ def test_staff_member_can_open_branch_qr_page_for_assigned_branch(client):
 
     response = client.get("/manager/qr")
     assert response.status_code == 200
-    assert b"Branch registration QR" in response.data
+    assert b"Appointment QR" in response.data
 
 
 def test_manager_can_update_condition_summary_for_patients_in_own_branch(client):

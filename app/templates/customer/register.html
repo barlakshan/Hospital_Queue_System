@@ -35,7 +35,7 @@
     </div>
     <p style="font-size:12px;margin-bottom:16px;">
       Need a scheduled visit instead?
-      <a href="{{ url_for('customer.appointment_request', branch_code=branch.code) }}">Request an appointment</a>
+      <a href="{{ url_for('customer.appointments', branch_code=branch.code) }}">Request an appointment</a>
     </p>
 
     <form id="reg-form">

@@ -14,6 +14,11 @@ const OfficerConsole = (() => {
   let socket = null;
   let currentCounterId = null;
   let currentTokenId = null;
+  let servingData = null;
+  let waitingTokens = [];
+  // The patient each open dialog is about; the queue re-renders underneath.
+  let priorityTarget = null;
+  let transferTarget = null;
 
   /* Escape untrusted text (customer names are public input) before it is
      interpolated into innerHTML templates. */
@@ -111,11 +116,6 @@ const OfficerConsole = (() => {
   function completeService(tokenId) {
     const summaryInput = document.getElementById(`condition-summary-${tokenId}`);
     const conditionSummary = summaryInput ? summaryInput.value.trim() : '';
-    if (!conditionSummary) {
-      showToast('Enter a brief condition summary before completing the appointment', 'warning');
-      if (summaryInput) summaryInput.focus();
-      return;
-    }
     fetch(`/api/queue/token/${Number(tokenId)}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -160,6 +160,74 @@ const OfficerConsole = (() => {
     .catch(error => showToast(error.message || 'Network error — try again', 'error'));
   }
 
+  /* ── Priority chosen by staff for a selected patient ── */
+  function openPriorityDialog(token) {
+    const dialog = document.getElementById('priority-dialog');
+    if (!dialog || !token) return;
+    priorityTarget = token.id;
+    document.getElementById('priority-patient').textContent =
+      `${token.token_number} · ${token.customer_name}`;
+    document.getElementById('priority-reason').value =
+      token.is_priority ? String(token.priority_reason).toUpperCase() : 'NONE';
+    dialog.showModal();
+  }
+
+  function submitPriority(event) {
+    event.preventDefault();
+    setPriority(priorityTarget, document.getElementById('priority-reason').value);
+    document.getElementById('priority-dialog').close();
+  }
+
+  /* ── Refer to another department / service ── */
+  function openTransferDialog(token, note = '') {
+    const dialog = document.getElementById('transfer-dialog');
+    if (!dialog || !token) return;
+    transferTarget = token.id;
+    document.getElementById('transfer-patient').textContent =
+      `${token.token_number} · ${token.customer_name} · ${token.service}`;
+    const select = document.getElementById('transfer-service');
+    select.value = '';
+    // The queue the patient is already in is not a destination.
+    Array.from(select.options).forEach(option => {
+      option.hidden = option.disabled = Number(option.value) === Number(token.service_type_id);
+    });
+    document.getElementById('transfer-priority').value = '';
+    document.getElementById('transfer-note').value = note;
+    dialog.showModal();
+  }
+
+  function submitTransfer(event) {
+    event.preventDefault();
+    const tokenId = Number(transferTarget);
+    const button = document.getElementById('transfer-submit');
+    button.disabled = true;
+    fetch(`/api/queue/token/${tokenId}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        service_type_id: Number(document.getElementById('transfer-service').value),
+        priority_reason: document.getElementById('transfer-priority').value || null,
+        note: document.getElementById('transfer-note').value.trim(),
+      }),
+    })
+    .then(async r => {
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Unable to refer the patient');
+      document.getElementById('transfer-dialog').close();
+      showToast(`${data.token} referred to ${data.service}. New number ${data.new_token} sent to the patient.`,
+                'success', 8000);
+      if (tokenId === currentTokenId) clearServing();
+      refreshQueue();
+    })
+    .catch(error => {
+      // The dialog covers the toast, so close it before reporting.
+      document.getElementById('transfer-dialog').close();
+      showToast(error.message || 'Network error — try again', 'error', 6000);
+      refreshQueue();
+    })
+    .finally(() => { button.disabled = false; });
+  }
+
   /* ── Load waiting queue ── */
   function loadWaitingQueue() {
     fetch('/api/queue/waiting')
@@ -192,6 +260,15 @@ const OfficerConsole = (() => {
   }
 
   /* ── Render helpers ── */
+  function referralMarkup(referral) {
+    if (!referral) return '';
+    return `
+      <div class="mb-3" style="font-size:12px;">
+        <strong>Referred from ${esc(referral.service)}</strong> (${esc(referral.token_number)})
+        ${referral.note ? `<div style="white-space:pre-wrap;">${esc(referral.note)}</div>` : ''}
+      </div>`;
+  }
+
   function historyMarkup(history) {
     if (!history) return '';
     const visits = history.visits || [];
@@ -216,6 +293,7 @@ const OfficerConsole = (() => {
     const el = document.getElementById('serving-section');
     if (!el) return;
     currentTokenId = Number(data.token_id);
+    servingData = data;
     const startButton = data.status === 'called'
       ? `<button id="btn-start-service" class="btn-pb-primary w-100 mb-2" data-action="start" data-token="${Number(data.token_id)}">
            <i class="ti ti-player-play"></i> Start consultation
@@ -240,18 +318,22 @@ const OfficerConsole = (() => {
           </div>` : ''}
         </div>
       </div>
+      ${referralMarkup(data.referred_from)}
       ${historyMarkup(data.history)}
       <div class="mb-3">
         <label for="condition-summary-${Number(data.token_id)}" class="pb-form-label">
-          Brief condition summary
+          Brief condition summary (optional)
         </label>
         <textarea id="condition-summary-${Number(data.token_id)}"
                   class="pb-form-control" rows="3" maxlength="500"
-                  placeholder="Record the patient's condition before completing the appointment"></textarea>
+                  placeholder="Record the patient's condition, if needed"></textarea>
       </div>
       ${startButton}
       <button class="btn-pb-success w-100 mb-2" data-action="complete" data-token="${Number(data.token_id)}">
         <i class="ti ti-check"></i> Mark complete
+      </button>
+      <button class="btn-pb-outline w-100 mb-2" data-action="transfer-serving" data-token="${Number(data.token_id)}">
+        <i class="ti ti-arrow-forward-up"></i> Refer to another department
       </button>
       <button class="btn-pb-outline w-100" data-action="no-show" data-token="${Number(data.token_id)}">
         <i class="ti ti-user-off"></i> No-show
@@ -281,6 +363,7 @@ const OfficerConsole = (() => {
   function renderQueue(tokens) {
     const el = document.getElementById('queue-list');
     if (!el) return;
+    waitingTokens = tokens;
     updateWaitingCount(tokens.length);
 
     if (!tokens.length) {
@@ -292,11 +375,11 @@ const OfficerConsole = (() => {
     }
 
     el.innerHTML = tokens.map(t => `
-      <div class="pb-queue-item ${t.is_priority ? 'priority just-added' : ''}" data-id="${Number(t.id)}">
+      <div class="pb-queue-item ${t.is_priority ? 'priority just-added' : ''}" data-id="${Number(t.id)}" style="flex-wrap:wrap;">
         <div class="pb-queue-token">${esc(t.token_number)}</div>
         <div class="pb-queue-info">
           <div class="pb-queue-name">${esc(t.customer_name)}</div>
-          <div class="pb-queue-svc">${esc(t.service)}</div>
+          <div class="pb-queue-svc">${esc(t.service)}${t.referred_from ? ` · referred from ${esc(t.referred_from.service)}` : ''}</div>
         </div>
         ${t.is_priority
           ? `<span class="pb-priority-badge">★ ${esc(t.priority_reason)}</span>`
@@ -306,6 +389,10 @@ const OfficerConsole = (() => {
                <button class="btn-pb-outline" style="padding:1px 6px;font-size:11px;" data-action="priority" data-token="${Number(t.id)}" data-reason="NONE">Decline</button>`
             : `<span style="font-size:11px;color:#aaa;">~${Number(t.estimated_wait) || 0}m</span>`
         }
+        <div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:6px;">
+          <button class="btn-pb-outline" style="padding:1px 8px;font-size:11px;" data-action="choose-priority" data-token="${Number(t.id)}">★ Priority</button>
+          <button class="btn-pb-outline" style="padding:1px 8px;font-size:11px;" data-action="transfer-waiting" data-token="${Number(t.id)}">Refer</button>
+        </div>
       </div>
     `).join('');
 
@@ -338,7 +425,7 @@ const OfficerConsole = (() => {
     });
   }
 
-  function showToast(message, type = 'info') {
+  function showToast(message, type = 'info', duration = 3000) {
     const colours = {
       success: 'var(--pb-green-light)',
       error:   'var(--pb-red-light)',
@@ -355,7 +442,7 @@ const OfficerConsole = (() => {
     `;
     toast.textContent = message;
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+    setTimeout(() => toast.remove(), duration);
   }
 
   /* Buttons inside re-rendered markup are handled by delegation. */
@@ -368,6 +455,13 @@ const OfficerConsole = (() => {
       'complete': () => completeService(tokenId),
       'no-show': () => markNoShow(tokenId),
       'priority': () => setPriority(tokenId, button.dataset.reason),
+      'choose-priority': () => openPriorityDialog(waitingTokens.find(t => t.id === tokenId)),
+      'transfer-waiting': () => openTransferDialog(waitingTokens.find(t => t.id === tokenId)),
+      'transfer-serving': () => {
+        const note = document.getElementById(`condition-summary-${tokenId}`);
+        openTransferDialog({ ...servingData, id: tokenId }, note ? note.value.trim() : '');
+      },
+      'close-dialog': () => button.closest('dialog').close(),
     };
     const action = actions[button.dataset.action];
     if (action) action();
@@ -377,6 +471,8 @@ const OfficerConsole = (() => {
     document.addEventListener('click', handleAction);
     const callBtn = document.getElementById('btn-call-next');
     if (callBtn) callBtn.addEventListener('click', callNext);
+    document.getElementById('priority-form')?.addEventListener('submit', submitPriority);
+    document.getElementById('transfer-form')?.addEventListener('submit', submitTransfer);
   }
 
   function startHeartbeat() {

@@ -61,6 +61,8 @@ def home_endpoint_for(user):
         return "admin_view.dashboard"
     if user.role == UserRole.BRANCH_MANAGER:
         return "manager_view.dashboard"
+    if user.role == UserRole.HEAD_OF_DEPARTMENT:
+        return "hod_view.doctors"
     return "officer.dashboard"
 
 
@@ -143,7 +145,7 @@ def _check_production_config(app):
         raise RuntimeError("DATABASE_URL must be set in production")
     if not app.config.get("BASE_URL"):
         logger.warning("BASE_URL is not set: SMS will carry no live-status link, and QR "
-                       "codes will use whatever host the browser requested.")
+                       "code will use whatever host the browser requested.")
     from app.services.sms_service import SmsService
     provider = app.config.get("SMS_PROVIDER")
     if provider not in SmsService.KNOWN_PROVIDERS:
@@ -225,8 +227,9 @@ def create_app(config_name=None, **overrides):
         app.register_blueprint(bp)
 
     # Register view blueprints
-    from app.views import customer_bp, display_bp, officer_bp, admin_view_bp, manager_view_bp, auth_view_bp
-    for bp in [auth_view_bp, customer_bp, display_bp, officer_bp, admin_view_bp, manager_view_bp]:
+    from app.views import customer_bp, display_bp, officer_bp, admin_view_bp, manager_view_bp, hod_view_bp, auth_view_bp
+    for bp in [auth_view_bp, customer_bp, display_bp, officer_bp, admin_view_bp,
+               manager_view_bp, hod_view_bp]:
         app.register_blueprint(bp)
 
     from flask_login import current_user
@@ -563,22 +566,3 @@ def register_cli(app):
                 f"Data cleaned. Kept {retained_admins} Admin account(s); "
                 "removed all other records, including locations and services."
             )
-
-    @app.cli.command("generate-qr")
-    @click.option("--branch", default=None, help="Branch code")
-    @click.option("--all", "all_branches", is_flag=True, help="All active branches")
-    def generate_qr(branch, all_branches):
-        """Generate QR code PNG(s) for branches."""
-        from app.models import Branch
-        from app.utils.qr_generator import generate_branch_qr
-        if all_branches:
-            branches = Branch.query.filter_by(is_active=True).all()
-        elif branch:
-            branches = [Branch.query.filter_by(code=branch.upper()).first()]
-            branches = [b for b in branches if b]
-        else:
-            click.echo("Specify --branch CODE or --all")
-            return
-        for b in branches:
-            path = generate_branch_qr(b)
-            click.echo(f"QR generated: {path}")

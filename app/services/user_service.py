@@ -13,7 +13,9 @@ from app.models import (
 from app.utils.validators import validate_password
 
 # Roles that don't serve a queue and so need no service assignment.
-_NO_SERVICE_ROLES = (UserRole.ADMIN, UserRole.BRANCH_MANAGER)
+_NO_SERVICE_ROLES = (
+    UserRole.ADMIN, UserRole.BRANCH_MANAGER, UserRole.HEAD_OF_DEPARTMENT,
+)
 
 
 class UserInputError(ValueError):
@@ -42,7 +44,12 @@ def resolve_role(value, allowed=ASSIGNABLE_ROLES) -> UserRole:
 
 
 def resolve_branch_id(raw, role):
-    """Parse an optional branch id; staff roles must belong to a location."""
+    """Parse an optional branch id; staff roles must belong to a location.
+
+    A Head of Department works across the whole hospital, so never has one.
+    """
+    if role == UserRole.HEAD_OF_DEPARTMENT:
+        return None
     branch_id = None
     if raw not in (None, ""):
         try:
