@@ -13,7 +13,7 @@ from flask import current_app, request, url_for
 def hospital_qr_payload() -> str:
     """Public URL encoded in the QR code."""
     base = current_app.config.get("BASE_URL") or request.url_root
-    return base.rstrip("/") + url_for("customer.appointments")
+    return base.rstrip("/") + url_for("customer.patient_form", request_type="appointment")
 
 
 def hospital_qr_data_uri() -> str:

@@ -48,7 +48,8 @@ def test_pat_04_invalid_mobile_number_is_rejected(site, open_browser):
 
 def test_pat_05_patient_requests_an_appointment(site, open_browser):
     patient = open_browser(mobile=True)
-    patient.go("/appointments/UAT")
+    patient.go("/register/")
+    patient.click("input[value=appointment]")
 
     patient.fill("#full-name", "Nimal Perera")
     patient.fill("#mobile", "0771234567")

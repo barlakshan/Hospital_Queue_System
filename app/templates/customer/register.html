@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Join the Patient Queue — Melsta Hospitals</title>
+  <title>Patient Registration — Melsta Hospitals</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
   <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.3.0/dist/tabler-icons.min.css" rel="stylesheet" integrity="sha384-ir0fR0HzKEQ1x1XwqY5+0wIbrIgY45nvWPjIQy7+rjcwW7L0cHDytvEHKS3tIxBZ" crossorigin="anonymous">
   <link href="{{ url_for('static', filename='css/pbqms.css') }}" rel="stylesheet">
@@ -13,9 +13,9 @@
     .reg-header { background: var(--pb-red); border-radius: 12px 12px 0 0; padding: 16px; display: flex; align-items: center; gap: 10px; }
     .reg-logo { width: 36px; height: 36px; border-radius: 8px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: #fff; }
     .reg-body { background: #fff; border-radius: 0 0 12px 12px; border: 0.5px solid #d1d2d5; border-top: none; padding: 20px; }
-    .branch-info { background: var(--pb-yellow-light); border: 0.5px solid var(--pb-yellow); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #6b5800; margin-bottom: 16px; display: flex; align-items: center; gap: 6px; }
-    #other-reason { display: none; margin-top: 8px; }
-    .wait-info { background: var(--pb-dark-light); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #666; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .request-type { border: 0; padding: 0; margin: 0 0 14px; }
+    .request-type label { display: flex; align-items: center; gap: 8px; border: 0.5px solid #d1d2d5; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 6px; cursor: pointer; }
+    .request-type input { accent-color: var(--pb-red); }
   </style>
 </head>
 <body>
@@ -24,31 +24,37 @@
     <div class="reg-logo">MH</div>
     <div>
       <div style="font-size:15px;font-weight:600;color:#fff;">Melsta Hospitals</div>
-      <div style="font-size:11px;color:rgba(255,255,255,.7);">Patient Queue Registration</div>
+      <div style="font-size:11px;color:rgba(255,255,255,.7);">Patient Registration &amp; Appointments</div>
     </div>
   </div>
 
   <div class="reg-body">
-    <div class="branch-info">
-      <i class="ti ti-building"></i>
-      <strong>{{ branch.name }}</strong> &nbsp;·&nbsp; {{ branch.city or 'Hospital location' }}
-    </div>
-    <p style="font-size:12px;margin-bottom:16px;">
-      Need a scheduled visit instead?
-      <a href="{{ url_for('customer.appointments', branch_code=branch.code) }}">Request an appointment</a>
-    </p>
-
+    {% if branches %}
     <form id="reg-form">
-      <input type="hidden" name="branch_id" value="{{ branch.id }}">
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="location"><i class="ti ti-building" style="font-size:14px;margin-right:4px;color:#aaa"></i>Hospital location *</label>
+        <select id="location" name="branch_id" class="pb-form-control" required>
+          <option value="">Select a hospital location</option>
+          {% for branch in branches %}
+          <option value="{{ branch.id }}" {% if selected and selected.id == branch.id %}selected{% endif %}>{{ branch.name }}{% if branch.city %} · {{ branch.city }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <fieldset class="request-type">
+        <legend class="pb-form-label">What do you need? *</legend>
+        <label><input type="radio" name="request_type" value="queue" {% if request_type == 'queue' %}checked{% endif %}> Join today's patient queue</label>
+        <label><input type="radio" name="request_type" value="appointment" {% if request_type == 'appointment' %}checked{% endif %}> Request a doctor appointment</label>
+      </fieldset>
 
       <div class="pb-form-group">
         <label class="pb-form-label"><i class="ti ti-user" style="font-size:14px;margin-right:4px;color:#aaa"></i>Full name *</label>
-        <input type="text" name="full_name" class="pb-form-control" placeholder="e.g. Saman Perera" required autocomplete="name">
+        <input type="text" id="full-name" name="full_name" class="pb-form-control" placeholder="e.g. Saman Perera" required autocomplete="name">
       </div>
 
       <div class="pb-form-group">
         <label class="pb-form-label"><i class="ti ti-device-mobile" style="font-size:14px;margin-right:4px;color:#aaa"></i>Mobile number *</label>
-        <input type="tel" name="mobile" class="pb-form-control" placeholder="+94 77 000 0000" required autocomplete="tel">
+        <input type="tel" id="mobile" name="mobile" class="pb-form-control" placeholder="+94 77 000 0000" required autocomplete="tel">
       </div>
 
       <div class="pb-form-group">
@@ -61,6 +67,7 @@
         </select>
       </div>
 
+      <div id="queue-only">
       <div class="pb-priority-toggle mb-3" id="priority-switch">
         <div class="pb-priority-toggle-label"><i class="ti ti-accessibility"></i> Do you need priority assistance?</div>
         <div class="pb-toggle-pill" id="priority-toggle"></div>
@@ -79,13 +86,18 @@
         <small class="text-muted d-block mt-2"><strong>If this is a medical emergency, go to the emergency desk or alert any staff member now. Do not wait for a queue token.</strong> Priority requests are confirmed by staff before they change your place in the queue.</small>
       </div>
 
-      <button type="submit" class="btn-pb-primary w-100" id="submit-btn" style="width:100%;padding:12px;font-size:14px;">
-        <i class="ti ti-ticket"></i> Get my patient token
-      </button>
+      </div>
+
+      <button type="submit" class="btn-pb-primary w-100" id="submit-btn" style="width:100%;padding:12px;font-size:14px;"></button>
+      <div id="request-message" role="status" style="margin-top:12px;font-size:13px;"></div>
     </form>
+    {% else %}
+    <p>Online registration is currently unavailable. Please contact the hospital directly.</p>
+    {% endif %}
   </div>
 </div>
 
+{% if branches %}
 <script nonce="{{ csp_nonce }}">
   // Priority toggle
   let priorityOn = false;
@@ -106,38 +118,72 @@
   document.querySelectorAll('#priority-options .pb-chip').forEach(chip =>
     chip.addEventListener('click', () => setPriorityReason(chip.dataset.reason, chip)));
 
-  // Form submission
-  document.getElementById('reg-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = document.getElementById('submit-btn');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="ti ti-loader"></i> Registering…';
+  const form = document.getElementById('reg-form');
+  const button = document.getElementById('submit-btn');
+  const message = document.getElementById('request-message');
+  const isAppointment = () => form.elements.request_type.value === 'appointment';
 
-    const fd = new FormData(e.target);
-    const data = Object.fromEntries(fd.entries());
+  // Priority applies to today's queue only.
+  function showRequestType() {
+    document.getElementById('queue-only').style.display = isAppointment() ? 'none' : '';
+    button.innerHTML = isAppointment()
+      ? '<i class="ti ti-calendar-event"></i> Send appointment request'
+      : '<i class="ti ti-ticket"></i> Get my patient token';
+    message.textContent = '';
+  }
+  form.querySelectorAll('input[name=request_type]').forEach(radio =>
+    radio.addEventListener('change', showRequestType));
+  showRequestType();
+
+  // Form submission
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const appointment = isAppointment();
+    const data = Object.fromEntries(new FormData(form).entries());
+    delete data.request_type;
+    if (appointment) delete data.priority_reason;
     data.branch_id = parseInt(data.branch_id);
     data.service_type_id = parseInt(data.service_type_id);
 
+    button.disabled = true;
+    button.innerHTML = '<i class="ti ti-loader"></i> Sending…';
+    message.textContent = '';
+
+    // Queue errors are alerts; appointment errors stay on the page.
+    const fail = text => {
+      button.disabled = false;
+      showRequestType();
+      if (appointment) message.textContent = text;
+      else alert(text);
+    };
+
     try {
-      const resp = await fetch('/api/queue/register', {
+      const resp = await fetch(appointment ? '/api/queue/appointments' : '/api/queue/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
       const result = await resp.json();
-      if (resp.ok) {
-        window.location.href = `/register/token/${encodeURIComponent(result.token_ref)}`;
-      } else {
-        alert(result.error || 'Registration failed. Please try again.');
-        btn.disabled = false;
-        btn.innerHTML = '<i class="ti ti-ticket"></i> Get my patient token';
+      if (!resp.ok) {
+        fail(result.error || 'Could not send. Please try again.');
+        return;
       }
+      if (!appointment) {
+        window.location.href = `/register/token/${encodeURIComponent(result.token_ref)}`;
+        return;
+      }
+      // Keep the chosen location and option; clear the patient's details.
+      ['full-name', 'mobile', 'service-type'].forEach(id => document.getElementById(id).value = '');
+      button.disabled = false;
+      showRequestType();
+      message.textContent = result.existing
+        ? `You already have a ${result.service} request waiting for a reply. The hospital will contact you.`
+        : `Your ${result.service} appointment request was sent. The hospital will contact you.`;
     } catch {
-      alert('Network error — please try again.');
-      btn.disabled = false;
-      btn.innerHTML = '<i class="ti ti-ticket"></i> Get my patient token';
+      fail('Network error — please try again.');
     }
   });
 </script>
+{% endif %}
 </body>
 </html>

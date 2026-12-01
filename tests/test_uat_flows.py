@@ -196,13 +196,12 @@ def test_registration_landing_and_hospital_qr_use_working_urls(client):
         branch_id = branch.id
         service_id = ServiceType.query.filter_by(code="G").first().id
 
-    landing = client.get("/register/")
-    assert landing.status_code == 302
-    assert landing.headers["Location"].endswith("/register/COL")
-
-    form = client.get(landing.headers["Location"])
+    # A single location is preselected; there is no separate picker page.
+    form = client.get("/register/")
     assert form.status_code == 200
-    assert b"Patient Queue Registration" in form.data
+    page = form.get_data(as_text=True)
+    assert f'<option value="{branch_id}" selected>' in page
+    assert 'value="queue" checked' in page
 
     with client.application.test_request_context(
         "/", base_url="http://127.0.0.1:5000"
@@ -211,27 +210,23 @@ def test_registration_landing_and_hospital_qr_use_working_urls(client):
         client.application.config["BASE_URL"] = "https://hospital.example/"
         assert hospital_qr_payload() == "https://hospital.example/appointments/"
 
-    # A single location is preselected on the form the QR code opens.
-    only = client.get("/appointments/").get_data(as_text=True)
-    assert f'<option value="{branch_id}" selected>' in only
+    # The QR link opens the same form with the appointment option chosen.
+    qr_page = client.get("/appointments/").get_data(as_text=True)
+    assert 'value="appointment" checked' in qr_page
 
-    # Previously printed per-location links must still open the same registration form.
+    # Previously printed per-location links must still open the form.
     lower = client.get("/register/col")
     assert lower.status_code == 200
-    assert b"Patient Queue Registration" in lower.data
+    assert f'<option value="{branch_id}" selected>' in lower.get_data(as_text=True)
 
     with client.application.app_context():
         db.session.add(Branch(code="GAL", name="Galle", is_active=True))
         db.session.commit()
-    picker = client.get("/register/")
-    assert picker.status_code == 200
-    assert b"/register/COL" in picker.data
-    assert b"/register/GAL" in picker.data
-
-    # With several locations the patient chooses one on the appointment form.
-    form_page = client.get("/appointments/").get_data(as_text=True)
-    assert "Colombo" in form_page and "Galle" in form_page
-    assert " selected>" not in form_page
+    # With several locations the patient chooses one from the dropdown.
+    several = client.get("/register/").get_data(as_text=True)
+    assert 'name="branch_id"' in several
+    assert "Colombo" in several and "Galle" in several
+    assert " selected>" not in several
 
     registration = client.post(
         "/api/queue/register",

@@ -4,27 +4,15 @@ from app.models import Branch, ServiceType, QueueToken
 from app.services.queue_service import QueueService
 
 
-@customer_bp.route("/register/")
-def register_index():
-    branches = (Branch.query.filter_by(is_active=True)
-                .order_by(Branch.name).all())
-    if len(branches) == 1:
-        return redirect(url_for("customer.register", branch_code=branches[0].code))
-    return render_template("customer/branches.html", branches=branches)
+@customer_bp.route("/register/", defaults={"request_type": "queue"})
+@customer_bp.route("/register/<string:branch_code>", defaults={"request_type": "queue"})
+@customer_bp.route("/appointments/", defaults={"request_type": "appointment"})
+@customer_bp.route("/appointments/<string:branch_code>", defaults={"request_type": "appointment"})
+def patient_form(request_type, branch_code=None):
+    """The one public form: join today's queue or request an appointment.
 
-
-@customer_bp.route("/register/<string:branch_code>")
-def register(branch_code):
-    branch = Branch.query.filter_by(code=branch_code.upper(), is_active=True).first_or_404()
-    services = ServiceType.query.filter_by(is_active=True).order_by(ServiceType.id).all()
-    return render_template("customer/register.html",
-                            branch=branch, services=services)
-
-
-@customer_bp.route("/appointments/")
-@customer_bp.route("/appointments/<string:branch_code>")
-def appointments(branch_code=None):
-    """Appointment form; the hospital QR code opens it without a location."""
+    The URL only decides which option and location start out selected.
+    """
     branches = (Branch.query.filter_by(is_active=True)
                 .order_by(Branch.name).all())
     selected = None
@@ -34,10 +22,11 @@ def appointments(branch_code=None):
         selected = branches[0]
     services = ServiceType.query.filter_by(is_active=True).order_by(ServiceType.name).all()
     return render_template(
-        "customer/appointment_request.html",
+        "customer/register.html",
         branches=branches,
         selected=selected,
         services=services,
+        request_type=request_type,
     )
 
 
