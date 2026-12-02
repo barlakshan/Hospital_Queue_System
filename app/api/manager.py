@@ -101,7 +101,7 @@ def officer_performance():
                     QueueToken.status == TokenStatus.COMPLETED)
             .group_by(User.id).all())
     return jsonify([{
-        "id": u.id, "name": u.full_name, "role": u.role.value,
+        "id": u.id, "name": u.full_name, "role": u.role_key,
         "served": s, "avg_rating": round(float(r or 0), 1),
     } for u, s, r in rows])
 

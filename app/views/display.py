@@ -2,7 +2,7 @@ from flask import abort, redirect, render_template, url_for
 from flask_login import current_user
 from flask_socketio import join_room
 from app.views import display_bp
-from app.models import Branch, UserRole
+from app.models import Branch
 from app.extensions import socketio
 
 
@@ -37,9 +37,6 @@ def on_connect(auth=None):
     # Per-user room for events meant only for this staff member's consoles.
     if current_user.is_authenticated:
         join_room(f"user_{current_user.id}")
-        # Admins have no location of their own but see every appointment.
-        if current_user.role == UserRole.ADMIN:
-            join_room("admins")
 
 
 @socketio.on("join_branch_display")

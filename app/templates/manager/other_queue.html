@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Department Queue — Manager Dashboard{% endblock %}
+{% block title %}Service Queue — Manager Dashboard{% endblock %}
 
 {% block content %}
 <div class="pb-page-header">
   <div>
-    <div class="pb-page-title">Department Queue</div>
+    <div class="pb-page-title">Service Queue</div>
     <div class="pb-page-sub">Waiting patients requiring operations attention for {{ branch.name if branch else 'your location' }}</div>
   </div>
   <a href="/manager/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
@@ -12,7 +12,7 @@
 
 <div class="pb-card">
   <div class="pb-card-header">
-    <div class="pb-card-title"><i class="ti ti-circle-dots" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patients waiting by department</div>
+    <div class="pb-card-title"><i class="ti ti-circle-dots" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patients waiting by service</div>
     <span class="pb-badge red">{{ other_tokens | length }} pending</span>
     {% if current_user.role.value == 'branch_manager' %}
     <button class="btn-pb-primary" type="button" id="btn-manager-call-next">Call next patient</button>
@@ -20,7 +20,7 @@
   </div>
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
-      <thead><tr><th>Token</th><th>Patient</th><th>Department</th><th>Priority</th><th>Issued</th></tr></thead>
+      <thead><tr><th>Token</th><th>Patient</th><th>Service</th><th>Priority</th><th>Issued</th></tr></thead>
       <tbody>
         {% for t in other_tokens %}
         <tr>

@@ -10,11 +10,10 @@ class UserRole(enum.Enum):
     ADMIN          = "admin"
     OPD            = "opd"
     PHARMACY       = "pharmacy"
-    DENTIST        = "dentist"
-    CARDIOLOGISTS  = "cardiologists"
-    DERMATOLOGISTS = "dermatologists"
+    # The kind of doctor is the account's `specialty`.
+    DOCTOR         = "doctor"
     BRANCH_MANAGER = "branch_manager"   # shown as "Location Manager"
-    # Hospital-wide: all departments, services and doctors.
+    # Hospital-wide: all services and doctors.
     HEAD_OF_DEPARTMENT = "head_of_department"
 
     # Kept for existing databases; new accounts use the roles above.
@@ -27,9 +26,7 @@ ROLE_LABELS = {
     UserRole.ADMIN: "Admin",
     UserRole.OPD: "OPD",
     UserRole.PHARMACY: "Pharmacy",
-    UserRole.DENTIST: "Dentist",
-    UserRole.CARDIOLOGISTS: "Cardiologists",
-    UserRole.DERMATOLOGISTS: "Dermatologists",
+    UserRole.DOCTOR: "Doctor",
     UserRole.BRANCH_MANAGER: "Location Manager",
     UserRole.HEAD_OF_DEPARTMENT: "Head of Department",
     UserRole.LOBBY_OFFICER: "Lobby Officer (legacy)",
@@ -37,11 +34,7 @@ ROLE_LABELS = {
     UserRole.SPECIALIST_DOCTOR: "Specialist Doctor (legacy)",
 }
 
-DOCTOR_ROLES = (
-    UserRole.DENTIST,
-    UserRole.CARDIOLOGISTS,
-    UserRole.DERMATOLOGISTS,
-)
+DOCTOR_ROLES = (UserRole.DOCTOR,)
 # Roles that serve patients from a service queue.
 SERVICE_ROLES = (
     UserRole.OPD,
@@ -66,15 +59,10 @@ STAFF_ROLES = (
 # Roles that must belong to a hospital location.
 BRANCH_REQUIRED_ROLES = tuple(role for role in STAFF_ROLES)
 
-SPECIALTY_ROLE_VALUES = {role.value for role in DOCTOR_ROLES}
-
 # New role -> legacy role name still found in old service configuration.
 _LEGACY_SERVICE_ROLE = {
     UserRole.OPD: UserRole.LOBBY_OFFICER.value,
     UserRole.PHARMACY: UserRole.LOAN_OFFICER.value,
-    UserRole.DENTIST: UserRole.SPECIALIST_DOCTOR.value,
-    UserRole.CARDIOLOGISTS: UserRole.SPECIALIST_DOCTOR.value,
-    UserRole.DERMATOLOGISTS: UserRole.SPECIALIST_DOCTOR.value,
 }
 
 
@@ -83,18 +71,15 @@ def legacy_service_role(role):
     return _LEGACY_SERVICE_ROLE.get(role)
 
 
-def service_is_compatible_with_role(role, service):
-    if role not in DOCTOR_ROLES:
+def service_is_compatible_with_specialty(code, service):
+    """Whether doctors of the specialty `code` may serve this service."""
+    allowed = set(service.allowed_roles or [])
+    if code in allowed:
         return True
-
-    allowed_roles = set(service.allowed_roles or [])
-    specialty_roles = allowed_roles.intersection(SPECIALTY_ROLE_VALUES)
-    if specialty_roles:
-        return role.value in specialty_roles
-    return (
-        role.value in allowed_roles
-        or UserRole.SPECIALIST_DOCTOR.value in allowed_roles
-    )
+    # Anything that isn't a role name is another specialty. A service open to
+    # the legacy doctor role admits every specialty only while it names none.
+    specialties = allowed - {role.value for role in UserRole}
+    return not specialties and UserRole.SPECIALIST_DOCTOR.value in allowed
 
 
 user_services = db.Table(
@@ -118,6 +103,9 @@ class User(UserMixin, db.Model):
     email         = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
     role          = db.Column(db.Enum(UserRole), nullable=False)
+    # Set for doctors only.
+    specialty_id  = db.Column(db.Integer, db.ForeignKey(
+        "specialties.id", name="fk_users_specialty_id"), nullable=True)
     is_active     = db.Column(db.Boolean, default=True)
     # Set when an admin chooses the password; cleared when the user changes it.
     must_change_password = db.Column(db.Boolean, nullable=False, default=False,
@@ -126,6 +114,7 @@ class User(UserMixin, db.Model):
     last_seen     = db.Column(db.DateTime)
     created_at    = db.Column(db.DateTime, default=utcnow)
     branch        = db.relationship("Branch", back_populates="users")
+    specialty = db.relationship("Specialty")
     assigned_services = db.relationship(
         "ServiceType",
         secondary=user_services,
@@ -151,7 +140,14 @@ class User(UserMixin, db.Model):
         return f"{self.id}:{self.session_stamp}"
 
     @property
+    def role_key(self):
+        """The role as shown to API clients: a doctor's is their specialty."""
+        return self.specialty.code if self.specialty else self.role.value
+
+    @property
     def role_label(self):
+        if self.specialty:
+            return self.specialty.name
         return ROLE_LABELS.get(self.role, self.role.value.replace("_", " ").title())
 
     @property
@@ -162,10 +158,7 @@ class User(UserMixin, db.Model):
             return [
                 service.code for service in self.assigned_services
                 if service.is_active
-                and (
-                    self.role not in DOCTOR_ROLES
-                    or service_is_compatible_with_role(self.role, service)
-                )
+                and (self.role not in DOCTOR_ROLES or self._treats(service))
             ]
         if self.role not in DOCTOR_ROLES:
             legacy = legacy_service_role(self.role)
@@ -176,8 +169,12 @@ class User(UserMixin, db.Model):
             ]
         return [
             service.code for service in self._active_services()
-            if service_is_compatible_with_role(self.role, service)
+            if self._treats(service)
         ]
+
+    def _treats(self, service):
+        return bool(self.specialty) and service_is_compatible_with_specialty(
+            self.specialty.code, service)
 
     @staticmethod
     def _active_services():

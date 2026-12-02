@@ -306,8 +306,8 @@ def register_cli(app):
 
     @app.cli.command("seed-db")
     def seed_db():
-        """Seed hospital services (run `flask db upgrade` first)."""
-        from app.models import ServiceType
+        """Seed specialties and services (run `flask db upgrade` first)."""
+        from app.models import ServiceType, add_default_specialties
 
         with app.app_context():
             db.session.remove()
@@ -326,6 +326,7 @@ def register_cli(app):
                         "The database schema is not migrated. Run `flask db upgrade` first."
                     )
 
+            add_default_specialties()
             added = 0
             for code, name, prefix, avg_service_min, allowed_roles in hospital_services:
                 if not ServiceType.query.filter_by(code=code).first():
@@ -390,7 +391,7 @@ def register_cli(app):
         db.session.commit()
         AuditService.log(user_id=user.id, action="password_reset_cli",
                          payload={"email": email})
-        click.echo(f"Password reset for {user.full_name} ({email}, {user.role.value}).")
+        click.echo(f"Password reset for {user.full_name} ({email}, {user.role_key}).")
 
     @app.cli.command("list-admins")
     def list_admins():
@@ -483,8 +484,7 @@ def register_cli(app):
         """Delete patient records past the retention period."""
         from datetime import timedelta
         from sqlalchemy import func
-        from app.models import (AppointmentRequest, AppointmentStatus, AuditLog,
-                                Customer, QueueToken)
+        from app.models import AuditLog, Customer, QueueToken
         from app.utils.timeutil import local_today
         if older_than < 30:
             raise click.ClickException("--older-than must be at least 30 days")
@@ -499,32 +499,18 @@ def register_cli(app):
                                              func.date(Customer.created_at) < cutoff)))
                       .all())
         customer_ids = [cid for (cid,) in candidates]
-        # Closed requests from people who never became patients age out too.
-        stale_requests = AppointmentRequest.query.filter(
-            AppointmentRequest.customer_id.is_(None),
-            AppointmentRequest.status.in_((AppointmentStatus.REJECTED,
-                                           AppointmentStatus.DONE)),
-            func.date(AppointmentRequest.created_at) < cutoff,
-        )
         if not confirm:
-            click.echo(f"{len(customer_ids)} patient(s) and {stale_requests.count()} old "
-                       "appointment request(s) would be deleted. Re-run with --confirm.")
+            click.echo(f"{len(customer_ids)} patient(s) would be deleted. "
+                       "Re-run with --confirm.")
             return
         if customer_ids:
             token_ids = [t for (t,) in db.session.query(QueueToken.id)
                          .filter(QueueToken.customer_id.in_(customer_ids))]
             _delete_tokens(token_ids)
-            mobiles = [m for (m,) in db.session.query(Customer.mobile)
-                       .filter(Customer.id.in_(customer_ids))]
-            AppointmentRequest.query.filter(db.or_(
-                AppointmentRequest.customer_id.in_(customer_ids),
-                AppointmentRequest.mobile.in_(mobiles),
-            )).delete(synchronize_session=False)
             Customer.query.filter(Customer.id.in_(customer_ids)).delete(
                 synchronize_session=False)
             db.session.add(AuditLog(action="purge_patients", payload={
                 "older_than_days": older_than, "deleted": len(customer_ids)}))
-        stale_requests.delete(synchronize_session=False)
         db.session.commit()
         click.echo(f"Deleted {len(customer_ids)} patient(s) with no visit since {cutoff}.")
 
@@ -538,8 +524,8 @@ def register_cli(app):
             )
 
         from app.models import (
-            AppointmentRequest, AuditLog, Branch, Counter, Customer,
-            QueueToken, SatisfactionRating, ServiceType, SmsLog, User, UserRole,
+            AuditLog, Branch, Counter, Customer,
+            QueueToken, SatisfactionRating, ServiceType, SmsLog, Specialty, User, UserRole,
         )
         from app.models.user import user_services
 
@@ -547,7 +533,7 @@ def register_cli(app):
             retained_admins = User.query.filter_by(role=UserRole.ADMIN).count()
             # Children before parents so foreign keys hold on every database.
             for model in (
-                SatisfactionRating, SmsLog, AuditLog, AppointmentRequest,
+                SatisfactionRating, SmsLog, AuditLog,
                 QueueToken, Counter, Customer,
             ):
                 db.session.query(model).delete(synchronize_session=False)
@@ -560,6 +546,7 @@ def register_cli(app):
                 synchronize_session=False
             )
             db.session.query(ServiceType).delete(synchronize_session=False)
+            db.session.query(Specialty).delete(synchronize_session=False)
             db.session.query(Branch).delete(synchronize_session=False)
             db.session.commit()
             click.echo(

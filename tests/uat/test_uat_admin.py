@@ -110,6 +110,20 @@ def test_adm_03_new_service_appears_on_the_patient_form(open_browser):
     patient.see_text("Physiotherapy", "#service-type")
 
 
+def test_adm_04_new_specialty_can_be_assigned_to_a_service(open_browser):
+    admin = _signed_in_admin(open_browser)
+    admin.go("/admin/services")
+    admin.fill("#specialty-name", "Neurology")
+    admin.click((By.XPATH, "//button[contains(normalize-space(),'Add specialty')]"))
+    admin.see_text("Specialty Neurology added")
+
+    admin.fill("#new-name", "Nerve Clinic")
+    admin.click("input[value=neurology]")
+    admin.click((By.XPATH, "//button[contains(normalize-space(),'Add service')]"))
+
+    admin.see_text("Service added successfully")
+
+
 @pytest.mark.parametrize("path, heading", [
     ("/manager/dashboard", "UAT Hospital"),
     ("/manager/analytics", "Analytics"),

@@ -3,7 +3,8 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Branch, Counter, ServiceType, User, UserRole
+from app.models import (Branch, Counter, ServiceType, User, UserRole,
+                        add_default_specialties)
 
 PASSWORD = "Str0ng!Passw0rd"
 
@@ -14,6 +15,7 @@ def app():
     with app.app_context():
         db.drop_all()
         db.create_all()
+        add_default_specialties()
         branch = Branch(name="Main", code="MAIN")
         other = Branch(name="Second", code="SEC")
         closed = Branch(name="Closed", code="OLD", is_active=False)
@@ -75,7 +77,7 @@ def test_pages_render_and_home_is_doctors(head):
 def test_create_move_and_deactivate_doctor(head):
     head.post("/hod/doctors/new", data=_doctor_form())
     doctor = _doctor()
-    assert doctor.role == UserRole.DENTIST
+    assert (doctor.role, doctor.role_key) == (UserRole.DOCTOR, "dentist")
     assert doctor.must_change_password
     assert head.get(f"/hod/doctors/{doctor.id}/edit").status_code == 200
 
@@ -174,9 +176,9 @@ def test_only_doctor_accounts_are_reachable(head):
 
 def test_can_manage_services(head):
     head.post("/admin/services", data={"new_name": "Cardiology",
-                                       "new_department": "Heart"})
+                                       "specialties": ["cardiologists"]})
     service = ServiceType.query.filter_by(name="Cardiology").one()
-    assert service.department == "Heart"
+    assert service.allowed_roles == ["cardiologists"]
     head.post(f"/admin/services/{service.id}/delete")
     assert ServiceType.query.filter_by(name="Cardiology").first() is None
 

@@ -17,7 +17,8 @@ import pytest
 from selenium import webdriver
 
 from app.extensions import db
-from app.models import Branch, Counter, ServiceType, User, UserRole
+from app.models import (Branch, Counter, ServiceType, User, UserRole,
+                        add_default_specialties)
 from uat_helpers import PASSWORD, Browser
 from uat_server import uat_app
 
@@ -33,6 +34,7 @@ def _seed(app):
                           avg_service_min=10, allowed_roles=["opd"])
         lab = ServiceType(code="L", name="Laboratory", prefix="L",
                           avg_service_min=8, allowed_roles=["pharmacy"])
+        add_default_specialties()
         db.session.add_all([branch, opd, lab])
         db.session.flush()
 

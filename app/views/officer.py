@@ -2,7 +2,7 @@ from flask import render_template
 from flask_login import login_required, current_user
 from app.views import officer_bp
 from app.models import (
-    DOCTOR_ROLES, STAFF_ROLES, AppointmentRequest, AppointmentStatus, Counter,
+    STAFF_ROLES, Counter,
     PriorityReason, QueueToken, SatisfactionRating, ServiceType, TokenStatus,
 )
 from app.services import metrics
@@ -92,19 +92,6 @@ def dashboard():
               .order_by(QueueToken.completed_at.desc())
               .limit(8).all())
 
-    appointment_requests = []
-    if services or current_user.role in DOCTOR_ROLES:
-        appointment_requests = (
-            AppointmentRequest.query.filter(
-                AppointmentRequest.branch_id == branch_id,
-                AppointmentRequest.service_type_id.in_(service_ids),
-                AppointmentRequest.status.in_(AppointmentStatus.OPEN),
-            )
-            .order_by(AppointmentRequest.created_at.desc())
-            .limit(20)
-            .all()
-        )
-
     open_token = QueueService.open_token_for(current_user)
     stats = {
         **summary,
@@ -115,8 +102,6 @@ def dashboard():
     return render_template("officer/dashboard.html",
         counter=counter, branch=current_user.branch,
         stats=stats, recent_tokens=recent,
-        appointment_requests=appointment_requests,
-        appointment_services=services,
         hourly_labels=hourly_labels, hourly_data=hourly_data, peak_hour=peak_hour,
         current_token=serving_payload(open_token) if open_token else None,
         # A patient can be referred to any active service, not only this
