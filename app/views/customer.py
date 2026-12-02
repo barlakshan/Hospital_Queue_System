@@ -48,6 +48,8 @@ def token_page(token_ref):
         token_number=token.token_number,
         service_name=token.service_type.name,
         branch_name=token.branch.name,
+        rooms=QueueService.rooms_for_token(token),
+        room_confirmed=token.counter is not None,
         mobile_masked=masked,
         referred_from=(token.transferred_from.service_type.name
                        if token.transferred_from else None),

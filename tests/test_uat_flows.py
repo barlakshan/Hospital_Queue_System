@@ -1051,3 +1051,51 @@ def test_service_is_assigned_to_medical_specialties(client):
         for code, may_call in (("dermatologists", True), ("dentist", False)):
             doctor = User(role=UserRole.DOCTOR, specialty=_specialty(code))
             assert (skin.code in doctor.allowed_service_codes) is may_call
+
+
+def test_ticket_shows_the_counter_or_room(client):
+    from app.models import Counter
+    from app.services.queue_service import QueueService
+
+    with client.application.app_context():
+        branch = Branch(code="RMS", name="Room Branch", is_active=True)
+        db.session.add(branch)
+        db.session.flush()
+        service = ServiceType.query.filter_by(code="G").one()
+        staff = User(employee_id="R1", full_name="Reception", email="r1@example.com",
+                     role=UserRole.LOBBY_OFFICER, branch_id=branch.id)
+        staff.set_password("secret123")
+        manager = User(employee_id="R2", full_name="Manager", email="r2@example.com",
+                       role=UserRole.BRANCH_MANAGER, branch_id=branch.id)
+        manager.set_password("secret123")
+        db.session.add_all([staff, manager])
+        db.session.flush()
+        room = Counter(branch_id=branch.id, label="Room 7", user_id=staff.id)
+        # A manager's counter says nothing about where a patient is seen.
+        db.session.add_all([room, Counter(branch_id=branch.id, label="Office",
+                                          user_id=manager.id)])
+        db.session.commit()
+        token = QueueService.register_customer(
+            branch.id, "Room Patient", "0771234555", service.id).token
+        ref, token_id, room_id = token.public_ref, token.id, room.id
+
+    page = client.get(f"/register/token/{ref}").get_data(as_text=True)
+    assert 'id="ticket-room">Room 7<' in page
+    assert 'id="ticket-room-note">Confirmed when your number is called<' in page
+    assert ">Office<" not in page
+    assert client.get(f"/api/queue/token/{ref}/status").get_json()["rooms"] == ["Room 7"]
+
+    # Once called, the room that called the patient is the answer.
+    with client.application.app_context():
+        other = Counter(branch_id=db.session.get(QueueToken, token_id).branch_id,
+                        label="Room 9")
+        db.session.add(other)
+        db.session.flush()
+        token = db.session.get(QueueToken, token_id)
+        token.counter_id = other.id
+        db.session.commit()
+    page = client.get(f"/register/token/{ref}").get_data(as_text=True)
+    assert 'id="ticket-room">Room 9<' in page
+    assert 'id="ticket-room-note"></div>' in page
+    status = client.get(f"/api/queue/token/{ref}/status").get_json()
+    assert (status["counter"], status["rooms"]) == ("Room 9", ["Room 9"])

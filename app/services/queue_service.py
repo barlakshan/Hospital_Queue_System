@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import (
-    ACTIVE_STATUSES, OPEN_STATUSES, Branch, Customer, PriorityReason,
+    ACTIVE_STATUSES, OPEN_STATUSES, Branch, Counter, Customer, PriorityReason,
     QueueToken, ServiceType, TokenStatus, UserRole,
 )
 from app.utils.timeutil import local_today, utcnow
@@ -105,6 +105,28 @@ class QueueService:
         return f"{service.prefix}{seq + 1:03d}"
 
     # ── waiting estimates ──────────────────────────────────────────────────
+    @staticmethod
+    def rooms_for_token(token: QueueToken) -> list:
+        """Counters/rooms a patient should look for.
+
+        The room of the staff member who called the token once there is one;
+        until then, the rooms of the active staff who serve the service at
+        this location (managers and admins cover every service, so are left
+        out).
+        """
+        if token.counter:
+            return [token.counter.label]
+        counters = (Counter.query
+                    .filter(Counter.branch_id == token.branch_id,
+                            Counter.is_active.is_(True),
+                            Counter.user_id.isnot(None))
+                    .order_by(Counter.label).all())
+        code = token.service_type.code
+        return [counter.label for counter in counters
+                if counter.officer and counter.officer.is_active
+                and counter.officer.role not in (UserRole.ADMIN, UserRole.BRANCH_MANAGER)
+                and code in counter.officer.allowed_service_codes]
+
     @staticmethod
     def get_position(token: QueueToken) -> int:
         """How many people are ahead using priority-first, FIFO ordering."""

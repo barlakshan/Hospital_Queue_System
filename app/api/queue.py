@@ -143,6 +143,7 @@ def token_status(token_ref):
         "service":        token.service_type.name,
         "branch":         token.branch.name,
         "counter":        token.counter.label if token.counter else None,
+        "rooms":          QueueService.rooms_for_token(token),
         "called_at":      iso_local(token.called_at),
         "transferred_to": (token.transferred_to.public_ref
                            if token.transferred_to else None),
