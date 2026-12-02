@@ -39,13 +39,11 @@
       <div class="pb-navbar-avatar">{{ current_user.full_name[:2].upper() }}</div>
       <div>
         <div>{{ current_user.full_name }}</div>
-        <div style="font-size:9px;opacity:.6;">{{ {
+        <div style="font-size:9px;opacity:.6;">{{ current_user.specialty.name if current_user.specialty else {
           'admin': 'System Administrator',
           'opd': 'OPD',
           'pharmacy': 'Pharmacy',
-          'dentist': 'Dentist',
-          'cardiologists': 'Cardiologists',
-          'dermatologists': 'Dermatologists',
+          'doctor': 'Doctor',
           'branch_manager': 'Department / Operations Manager',
           'head_of_department': 'Head of Department',
           'lobby_officer': 'Reception / OPD Staff',
@@ -61,13 +59,13 @@
 <aside class="pb-sidebar">
   <div class="pb-sidebar-section">Main</div>
 
-  {% if current_user.role.value in ['opd','pharmacy','dentist','cardiologists','dermatologists','lobby_officer','loan_officer','specialist_doctor'] %}
+  {% if current_user.role.value in ['opd','pharmacy','doctor','lobby_officer','loan_officer','specialist_doctor'] %}
     <a href="/officer/dashboard" class="pb-sidebar-link {% if request.path == '/officer/dashboard' %}active{% endif %}">
       <i class="ti ti-layout-dashboard"></i> Staff Dashboard
       <span class="pb-sidebar-badge" id="sidebar-waiting-count">—</span>
     </a>
     <a href="/officer/queue" class="pb-sidebar-link {% if '/queue' in request.path %}active{% endif %}">
-      <i class="ti ti-list-numbers"></i> Department Queue
+      <i class="ti ti-list-numbers"></i> Service Queue
     </a>
     <a href="/officer/history" class="pb-sidebar-link">
       <i class="ti ti-history"></i> History
@@ -85,7 +83,7 @@
       <i class="ti ti-users"></i> Staff
     </a>
     <a href="/manager/queue/departments" class="pb-sidebar-link">
-      <i class="ti ti-circle-dots"></i> Department Queue
+      <i class="ti ti-circle-dots"></i> Service Queue
     </a>
     <a href="/manager/customers" class="pb-sidebar-link">
       <i class="ti ti-address-book"></i> Patients
@@ -97,7 +95,7 @@
       <i class="ti ti-users"></i> Doctors
     </a>
     <a href="{{ url_for('admin_view.services') }}" class="pb-sidebar-link {% if request.path == '/admin/services' %}active{% endif %}">
-      <i class="ti ti-stethoscope"></i> Departments &amp; Services
+      <i class="ti ti-stethoscope"></i> Services
     </a>
   {% endif %}
 
@@ -111,11 +109,8 @@
     <a href="/admin/users" class="pb-sidebar-link">
       <i class="ti ti-users"></i> Users
     </a>
-    <a href="/admin/dashboard#appointment-requests" class="pb-sidebar-link">
-      <i class="ti ti-calendar-event"></i> Appointment requests
-    </a>
     <a href="{{ url_for('admin_view.services') }}" class="pb-sidebar-link">
-      <i class="ti ti-stethoscope"></i> Departments &amp; Services
+      <i class="ti ti-stethoscope"></i> Services
     </a>
     <a href="/admin/analytics" class="pb-sidebar-link">
       <i class="ti ti-chart-area"></i> Analytics
@@ -184,7 +179,7 @@
 <!-- Socket.IO -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/socket.io@4.7.2/client-dist/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
 <!-- Hospital queue controls -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/officer-console.js', v=6) }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/officer-console.js', v=8) }}"></script>
 
 {% block scripts %}{% endblock %}
 </body>

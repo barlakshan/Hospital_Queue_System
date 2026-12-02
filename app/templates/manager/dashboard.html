@@ -120,7 +120,7 @@
               {{ o.user.full_name }}
             </div>
           </td>
-          <td style="color:#888;font-size:12px;">{{ o.user.role.value.replace('_',' ').title() }}</td>
+          <td style="color:#888;font-size:12px;">{{ o.user.specialty.name if o.user.specialty else o.user.role.value.replace('_',' ').title() }}</td>
           <td><strong>{{ o.served }}</strong></td>
           <td>{{ o.avg_time ~ 'm' if o.avg_time is not none else '—' }}</td>
           <td style="color:var(--pb-yellow);">{% if o.avg_rating %}★ {{ o.avg_rating }}{% else %}—{% endif %}</td>
@@ -148,15 +148,15 @@
   {% endif %}
 </div>
 
-<!-- Department queues -->
+<!-- Service queues -->
 <div class="pb-card" style="margin-top:16px;">
   <div class="pb-card-header">
-    <div class="pb-card-title"><i class="ti ti-list-numbers" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Department queues</div>
+    <div class="pb-card-title"><i class="ti ti-list-numbers" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Service queues</div>
     <span class="pb-badge red">{{ waiting_tokens | length }} patients waiting</span>
   </div>
   <div class="pb-card-body">
-    <div class="text-muted mb-3">View the hospital-wide waiting list, grouped by configured department services.</div>
-    <a href="/manager/queue/departments" class="btn-pb-outline">View department queue</a>
+    <div class="text-muted mb-3">View the hospital-wide waiting list, grouped by service.</div>
+    <a href="/manager/queue/departments" class="btn-pb-outline">View service queue</a>
   </div>
 </div>
 {% endblock %}

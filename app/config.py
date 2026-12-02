@@ -98,7 +98,6 @@ class BaseConfig:
     # Public registration rules.
     ALLOW_SELF_DECLARED_PRIORITY   = _env_bool("ALLOW_SELF_DECLARED_PRIORITY", False)
     MAX_TOKENS_PER_MOBILE_PER_DAY  = int(os.environ.get("MAX_TOKENS_PER_MOBILE_PER_DAY", "3"))
-    MAX_APPOINTMENTS_PER_MOBILE_PER_DAY = 3
 
 
 class DevelopmentConfig(BaseConfig):

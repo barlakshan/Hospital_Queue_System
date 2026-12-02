@@ -1,24 +1,24 @@
 import logging
 
-from flask import current_app, flash, jsonify, redirect, request, url_for
+from flask import jsonify, request
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import queue_bp
 from app.extensions import db
 from app.models import (
-    DOCTOR_ROLES, STAFF_ROLES, AppointmentRequest, AppointmentStatus, Branch,
-    Counter, Customer, PriorityReason, QueueToken, SatisfactionRating,
-    ServiceType, TokenStatus, UserRole, legacy_service_role,
+    STAFF_ROLES, Branch,
+    Counter, PriorityReason, QueueToken, SatisfactionRating,
+    ServiceType, TokenStatus,
 )
 from app.services.notification_service import (
-    build_display_state, push_appointments_changed, referral_info, serving_payload,
+    build_display_state, referral_info, serving_payload,
 )
 from app.services.queue_service import QueueService, TokenActionError
 from app.utils.decorators import audit_action, require_role
-from app.utils.timeutil import iso_local, local_day_start_utc, local_today, utcnow
+from app.utils.timeutil import iso_local, local_today
 from app.utils.validators import (
-    MOBILE_INPUT_RE, clean_person_name, normalise_mobile, same_person,
+    MOBILE_INPUT_RE, clean_person_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,172 +39,6 @@ def _json_dict():
 
 def _public_token_or_404(token_ref) -> QueueToken:
     return QueueToken.query.filter_by(public_ref=token_ref).first_or_404()
-
-
-def _service_for_specialty(requested_role):
-    active_services = ServiceType.query.filter_by(is_active=True).all()
-    service = next(
-        (candidate for candidate in active_services
-         if requested_role.value in (candidate.allowed_roles or [])),
-        None,
-    )
-    legacy_role = legacy_service_role(requested_role)
-    if service is None and legacy_role:
-        service = next(
-            (candidate for candidate in active_services
-             if legacy_role in (candidate.allowed_roles or [])
-             and not any(role.value in (candidate.allowed_roles or [])
-                         for role in DOCTOR_ROLES)),
-            None,
-        )
-    return service
-
-
-# ── public: appointment requests ──────────────────────────────────────────
-@queue_bp.post("/appointments")
-def request_appointment():
-    data = _json_dict()
-    if data is None:
-        return jsonify({"error": "A JSON object is required"}), 400
-    required = ("branch_id", "full_name", "mobile")
-    missing = [field for field in required if not data.get(field)]
-    if not data.get("service_type_id") and not data.get("requested_role"):
-        missing.append("service_type_id")
-    if missing:
-        return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
-
-    try:
-        branch_id = int(data["branch_id"])
-    except (ValueError, TypeError, OverflowError):
-        return jsonify({"error": "branch_id must be an integer"}), 400
-
-    branch = Branch.query.filter_by(id=branch_id, is_active=True).first()
-    if not branch:
-        return jsonify({"error": "Select an active hospital location"}), 400
-
-    requested_role = None
-    if data.get("service_type_id"):
-        try:
-            service_type_id = int(data["service_type_id"])
-        except (ValueError, TypeError, OverflowError):
-            return jsonify({"error": "service_type_id must be an integer"}), 400
-        service = ServiceType.query.filter_by(id=service_type_id, is_active=True).first()
-        if not service:
-            return jsonify({"error": "Select an active department or service"}), 400
-    else:
-        requested_role = next(
-            (role for role in DOCTOR_ROLES
-             if role.value == str(data["requested_role"]).lower()),
-            None,
-        )
-        if requested_role is None:
-            return jsonify({"error": "Select a valid doctor specialty"}), 400
-        service = _service_for_specialty(requested_role)
-        if not service:
-            return jsonify({"error": "No active service is configured for this specialty"}), 400
-
-    try:
-        full_name = clean_person_name(data["full_name"])
-    except ValueError as error:
-        return jsonify({"error": str(error)}), 400
-    try:
-        mobile = normalise_mobile(str(data["mobile"]))
-    except ValueError:
-        return jsonify({"error": "Enter a valid mobile number, e.g. 0771234567"}), 400
-
-    # Duplicate protection: one request awaiting a reply per patient and
-    # service, and a small daily cap per mobile number. A scheduled request
-    # does not block a new one, so patients can book their next visit.
-    # The name must match too: a phone number alone must not reveal that
-    # someone has a request open (and relatives may share a phone).
-    pending = AppointmentRequest.query.filter(
-        AppointmentRequest.mobile == mobile,
-        AppointmentRequest.branch_id == branch.id,
-        AppointmentRequest.service_type_id == service.id,
-        AppointmentRequest.status == AppointmentStatus.PENDING,
-    ).all()
-    duplicate = next((a for a in pending if same_person(a.full_name, full_name)), None)
-    if duplicate:
-        return jsonify({
-            "request_id": duplicate.id, "status": duplicate.status,
-            "service_type_id": service.id, "service": service.name,
-            "branch": branch.name, "existing": True,
-        }), 200
-    day_start = local_day_start_utc()
-    today_count = AppointmentRequest.query.filter(
-        AppointmentRequest.mobile == mobile,
-        AppointmentRequest.created_at >= day_start,
-    ).count()
-    if today_count >= current_app.config.get("MAX_APPOINTMENTS_PER_MOBILE_PER_DAY", 3):
-        return jsonify({"error": "Too many requests for this mobile number today"}), 429
-
-    appointment_request = AppointmentRequest(
-        branch=branch,
-        full_name=full_name,
-        mobile=mobile,
-        customer=Customer.query.filter_by(mobile=mobile).first(),
-        service_type=service,
-        requested_role=requested_role.value if requested_role else None,
-        status=AppointmentStatus.PENDING,
-    )
-    db.session.add(appointment_request)
-    try:
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        raise
-    push_appointments_changed(branch.id)
-
-    return jsonify({
-        "request_id": appointment_request.id,
-        "status": appointment_request.status,
-        "service_type_id": service.id,
-        "service": service.name,
-        "branch": branch.name,
-    }), 201
-
-
-def _can_handle_appointment(user, appointment):
-    if user.role == UserRole.ADMIN:
-        return True
-    if user.branch_id != appointment.branch_id:
-        return False
-    if user.role == UserRole.BRANCH_MANAGER:
-        return True
-    return (appointment.service_type is not None
-            and appointment.service_type.code in user.allowed_service_codes)
-
-
-@queue_bp.post("/appointments/<int:request_id>/status")
-@login_required
-@require_role(UserRole.ADMIN, *STAFF_ROLES)
-@audit_action("update_appointment_status")
-def update_appointment_status(request_id):
-    """Staff move an appointment request through pending → scheduled/rejected → done."""
-    wants_json = request.is_json
-    data = (_json_dict() or {}) if wants_json else request.form
-    new_status = str(data.get("status") or "").lower()
-
-    def reply(message, code):
-        if wants_json:
-            return jsonify({"error" if code >= 400 else "message": message}), code
-        flash(message, "danger" if code >= 400 else "success")
-        return redirect(request.referrer or url_for("index"))
-
-    if new_status not in AppointmentStatus.ALL:
-        return reply("Invalid appointment status", 400)
-    appointment = db.session.get(AppointmentRequest, request_id)
-    if appointment is None:
-        return reply("Appointment request not found", 404)
-    if not _can_handle_appointment(current_user, appointment):
-        return reply("You cannot handle this appointment request", 403)
-
-    appointment.status = new_status
-    appointment.handled_by = current_user.id
-    appointment.handled_at = utcnow()
-    db.session.commit()
-    push_appointments_changed(appointment.branch_id)
-    return reply(f"Appointment request marked {new_status}", 200)
 
 
 # ── public: registration and token status ─────────────────────────────────
@@ -307,7 +141,6 @@ def token_status(token_ref):
         "estimated_wait": QueueService.estimate_wait(token, position),
         "now_serving":    now_serving.token_number if now_serving else None,
         "service":        token.service_type.name,
-        "department":     token.service_type.department_name,
         "branch":         token.branch.name,
         "counter":        token.counter.label if token.counter else None,
         "called_at":      iso_local(token.called_at),
@@ -442,12 +275,12 @@ def upgrade_priority(token_id):
 @require_role(*STAFF_ROLES)
 @audit_action("transfer_token")
 def transfer_token(token_id):
-    """Refer a patient to another department or service queue."""
+    """Refer a patient to another service queue."""
     data = _json_dict() or {}
     try:
         service_type_id = int(data.get("service_type_id"))
     except (ValueError, TypeError, OverflowError):
-        return jsonify({"error": "Select a department or service"}), 400
+        return jsonify({"error": "Select a service"}), 400
 
     priority_reason = None
     if data.get("priority_reason"):

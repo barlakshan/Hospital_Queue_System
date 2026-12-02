@@ -26,7 +26,7 @@
 <div class="pb-page-header">
   <div>
     <div class="pb-page-title">Business analytics</div>
-    <div class="pb-page-sub">Patient demand and growth across all active locations and departments</div>
+    <div class="pb-page-sub">Patient demand and growth across all active locations and services</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
     <a href="{{ url_for('admin_view.export_analytics') }}" class="btn-pb-outline"><i class="ti ti-download"></i> Export to Excel</a>
@@ -63,7 +63,7 @@
     <div class="analytics-metric-label">Top demand: {{ demand_analytics.metrics.top_branch or 'No demand yet' }}</div>
   </div>
   <div class="pb-stat-card analytics-metric">
-    <div class="pb-stat-label">Busiest department / service</div>
+    <div class="pb-stat-label">Busiest service</div>
     <div class="analytics-metric-value" style="font-size:19px;">
       {{ demand_analytics.metrics.top_service or 'No demand yet' }}
     </div>
@@ -102,13 +102,13 @@
   <div class="pb-card">
     <div class="pb-card-header">
       <div>
-        <div class="pb-card-title"><i class="ti ti-stethoscope" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Demand by department / service</div>
-        <div style="font-size:12px;color:#888;margin-top:4px;">Compare active specialties and services · last 30 days</div>
+        <div class="pb-card-title"><i class="ti ti-stethoscope" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Demand by service</div>
+        <div style="font-size:12px;color:#888;margin-top:4px;">Compare active services · last 30 days</div>
       </div>
     </div>
     <div class="pb-card-body">
       <div class="analytics-chart">
-        <canvas id="service-demand-chart" aria-label="Patient visits by active department or service over the last 30 days"></canvas>
+        <canvas id="service-demand-chart" aria-label="Patient visits by active service over the last 30 days"></canvas>
       </div>
     </div>
   </div>

@@ -6,9 +6,7 @@
   'admin': 'Admin',
   'opd': 'OPD',
   'pharmacy': 'Pharmacy',
-  'dentist': 'Dentist',
-  'cardiologists': 'Cardiologists',
-  'dermatologists': 'Dermatologists',
+  'doctor': 'Doctor',
   'branch_manager': 'Department / Operations Manager',
   'head_of_department': 'Head of Department',
   'lobby_officer': 'Reception / OPD Staff',
@@ -19,9 +17,7 @@
   'admin': 'red',
   'opd': 'green',
   'pharmacy': 'yellow',
-  'dentist': 'dark',
-  'cardiologists': 'dark',
-  'dermatologists': 'dark',
+  'doctor': 'dark',
   'branch_manager': 'yellow',
   'head_of_department': 'red',
   'lobby_officer': 'green',
@@ -61,7 +57,7 @@
         <td>{{ user.email }}</td>
         <td>
           <span class="pb-badge {{ role_badge_classes.get(user.role.value, 'dark') }}">
-            {{ role_labels.get(user.role.value, user.role.value|replace('_', ' ')|title) }}
+            {{ user.specialty.name if user.specialty else role_labels.get(user.role.value, user.role.value|replace('_', ' ')|title) }}
           </span>
         </td>
         <td>

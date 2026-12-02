@@ -8,7 +8,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import (
-    AppointmentRequest, Branch, Customer, ServiceType, User, UserRole,
+    Branch, Customer, ServiceType, User, UserRole,
 )
 from app.services.sms_service import SmsService
 from app.utils.timeutil import utcnow
@@ -126,10 +126,6 @@ def test_wrong_current_password_is_throttled(app):
 ])
 def test_names_that_could_carry_links_or_numbers_are_rejected(app, name):
     assert register(app.test_client(), app, name=name).status_code == 400
-    r = app.test_client().post("/api/queue/appointments", json={
-        "branch_id": app.ids["branch"], "service_type_id": app.ids["service"],
-        "full_name": name, "mobile": "0771234567"})
-    assert r.status_code == 400
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -217,24 +213,14 @@ def test_https_responses_send_hsts_and_token_pages_are_not_cached(app):
 
 
 # ── retention ─────────────────────────────────────────────────────────────
-def test_purge_removes_the_patients_appointment_requests(app):
+def test_purge_removes_old_patients(app):
     long_ago = utcnow() - timedelta(days=400)
     with app.app_context():
-        patient = Customer(full_name="Old Patient", mobile="+94771111111", created_at=long_ago)
-        db.session.add(patient)
-        db.session.flush()
-        for mobile, customer_id, status in (
-            ("+94771111111", patient.id, "done"),
-            ("+94772222222", None, "rejected"),
-            ("+94773333333", None, "pending"),
-        ):
-            db.session.add(AppointmentRequest(
-                branch_id=app.ids["branch"], full_name="P", mobile=mobile,
-                customer_id=customer_id, status=status, created_at=long_ago))
+        db.session.add(Customer(full_name="Old Patient", mobile="+94771111111",
+                                created_at=long_ago))
         db.session.commit()
     result = app.test_cli_runner().invoke(
         args=["purge-patients", "--older-than", "365", "--confirm"])
     assert result.exit_code == 0, result.output
     with app.app_context():
-        assert [a.mobile for a in AppointmentRequest.query.all()] == ["+94773333333"]
         assert Customer.query.count() == 0

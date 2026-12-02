@@ -218,4 +218,4 @@ def test_admin_analytics_compares_locations_services_and_period_growth(app_clien
     assert b"+100%" in analytics.data
     assert dashboard.status_code == 200
     assert b"Demand by location" in dashboard.data
-    assert b"Demand by department / service" in dashboard.data
+    assert b"Demand by service" in dashboard.data

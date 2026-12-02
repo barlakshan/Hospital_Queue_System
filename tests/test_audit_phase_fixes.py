@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 from app import create_app
 from app.extensions import db
 from app.models import (
-    AppointmentRequest, AuditLog, Branch, Counter, Customer, QueueToken,
+    AuditLog, Branch, Counter, Customer, QueueToken,
     SatisfactionRating, ServiceType, SmsLog, TokenStatus, User, UserRole,
 )
 from app.models.user import user_services
@@ -275,32 +275,6 @@ def test_daily_token_cap_per_mobile(app, client):
     assert register(client, ids, service_type_id=extra[1]).status_code == 201
     r = register(client, ids, service_type_id=extra[2])
     assert r.status_code == 400 and "already has" in r.get_json()["error"]
-
-
-def test_appointment_request_lifecycle(app, client):
-    ids = seed(app)
-    body = {"branch_id": ids["branch"], "service_type_id": ids["service"],
-            "full_name": "Asha", "mobile": "077 123 4567"}
-    r = client.post("/api/queue/appointments", json=body)
-    assert r.status_code == 201 and r.get_json()["status"] == "pending"
-    again = client.post("/api/queue/appointments", json=body)
-    assert again.status_code == 200 and again.get_json()["existing"] is True
-    request_id = r.get_json()["request_id"]
-    with app.app_context():
-        assert db.session.get(AppointmentRequest, request_id).mobile == "+94771234567"
-
-    login(client, "opd@x.com")
-    r = client.post(f"/api/queue/appointments/{request_id}/status", json={"status": "scheduled"})
-    assert r.status_code == 200
-    with app.app_context():
-        appointment = db.session.get(AppointmentRequest, request_id)
-        assert appointment.status == "scheduled"
-        assert appointment.handled_by == ids["opd@x.com"]
-
-    # A scheduled appointment does not stop the patient booking the next one.
-    follow_up = client.post("/api/queue/appointments", json=body)
-    assert follow_up.status_code == 201
-    assert follow_up.get_json()["request_id"] != request_id
 
 
 def test_returning_patient_history_is_shown_to_the_serving_officer(app, client):

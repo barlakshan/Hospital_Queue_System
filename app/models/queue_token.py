@@ -62,7 +62,7 @@ class QueueToken(db.Model):
     completed_at       = db.Column(db.DateTime, nullable=True)
     queue_date         = db.Column(db.Date, default=local_today)
     # The ticket this one replaced when staff referred the patient to
-    # another department or service.
+    # another service.
     transferred_from_id = db.Column(
         db.Integer,
         db.ForeignKey("queue_tokens.id", ondelete="SET NULL",

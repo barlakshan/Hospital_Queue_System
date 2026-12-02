@@ -1,6 +1,6 @@
 """Head of Department pages: doctor accounts, their locations and counters.
 
-Departments and services are managed on the shared pages in admin_view.
+Services are managed on the shared pages in admin_view.
 Only doctor accounts are reachable here; any other account is a 404.
 """
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -103,7 +103,7 @@ def _form_page(doctor):
             ServiceType.code.in_(codes)).all()}
     return render_template(
         "hod/doctor_form.html", doctor=doctor, branches=branches,
-        roles=DOCTOR_ROLES,
+        roles=user_service.role_choices(DOCTOR_ROLES),
         counter_label=counter.label if counter else "",
         counter_max=Counter.label.type.length,
         services=ServiceType.query.filter_by(is_active=True)
@@ -126,16 +126,18 @@ def _read_form(doctor):
                               exclude_id=doctor.id if doctor else None)
     if password:
         user_service.check_password(password)
-    role = user_service.resolve_role(form.get("role"), DOCTOR_ROLES)
+    role, specialty = user_service.resolve_role_choice(form.get("role"), DOCTOR_ROLES)
     branch_id = user_service.resolve_branch_id(form.get("branch_id"), role)
     if not (doctor and branch_id == doctor.branch_id) \
             and not db.session.get(Branch, branch_id).is_active:
         raise UserInputError("Select an active hospital location.")
-    services = user_service.resolve_services(form.getlist("service_ids"), role)
+    services = user_service.resolve_services(
+        form.getlist("service_ids"), role, specialty)
     counter = _read_counter(doctor, branch_id)
     return {
         "employee_id": employee_id, "full_name": full_name, "email": email,
-        "role": role, "branch_id": branch_id, "assigned_services": services,
+        "role": role, "specialty": specialty, "branch_id": branch_id,
+        "assigned_services": services,
     }, password, counter
 
 

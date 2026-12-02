@@ -194,7 +194,7 @@ class QueueService:
             raise ValueError("Select an active hospital location")
         service = db.session.get(ServiceType, service_type_id)
         if not service or not service.is_active:
-            raise ValueError("Select an active department or service")
+            raise ValueError("Select an active service")
 
         today = local_today()
         self_declared = current_app.config.get("ALLOW_SELF_DECLARED_PRIORITY", False)
@@ -379,7 +379,7 @@ class QueueService:
     def transfer_token(token_id: int, service_type_id: int, officer_user,
                        priority_reason: PriorityReason = None,
                        note: str = None) -> QueueToken:
-        """Refer a patient to another department's queue at the same location.
+        """Refer a patient to another service's queue at the same location.
 
         The current ticket is closed (completed if the patient had been
         called, otherwise skipped) and a new number is issued in the target
@@ -401,7 +401,7 @@ class QueueService:
 
             service = db.session.get(ServiceType, service_type_id)
             if not service or not service.is_active:
-                raise TokenActionError("Select an active department or service", 400)
+                raise TokenActionError("Select an active service", 400)
             if service.id == token.service_type_id:
                 raise TokenActionError("The patient is already in this queue", 400)
 

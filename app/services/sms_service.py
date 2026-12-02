@@ -52,7 +52,7 @@ class SmsService:
         "contact": "Help: {phone}\n",
         "transfer": (
             "{brand}\n"
-            "Dear {name}, you have been referred to {department}.\n"
+            "Dear {name}, you have been referred to {service}.\n"
             "New Queue No: {token}\n"
             "Previous No: {old_token}\n"
             "Location: {branch}\n"
@@ -66,7 +66,7 @@ class SmsService:
             "{brand}\n"
             "Dear {name}, it is your turn now!\n"
             "Queue No: {token}\n"
-            "Please proceed to {department}{counter}.\n"
+            "Please proceed to {service}{counter}.\n"
             "Location: {branch}\n"
             "Thank you for your patience."
         ),
@@ -137,12 +137,6 @@ class SmsService:
             contact=cls.TEMPLATES["contact"].format(phone=phone) if phone else "",
         )
 
-    @staticmethod
-    def _destination(token):
-        service = token.service_type
-        return (f"{service.department} - {service.name}"
-                if service.department else service.name)
-
     @classmethod
     def build_transfer(cls, token, position=None, now=None):
         """SMS giving a referred patient their new queue number."""
@@ -158,7 +152,7 @@ class SmsService:
         return cls.TEMPLATES["transfer"].format(
             brand=cls.BRAND,
             name=cls._greeting_name(token),
-            department=cls._destination(token),
+            service=token.service_type.name,
             token=token.token_number,
             old_token=token.transferred_from.token_number,
             branch=token.branch.name,
@@ -175,7 +169,7 @@ class SmsService:
             brand=cls.BRAND,
             name=cls._greeting_name(token),
             token=token.token_number,
-            department=cls._destination(token),
+            service=token.service_type.name,
             counter=f" ({counter})" if counter else "",
             branch=token.branch.name,
         )

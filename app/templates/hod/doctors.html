@@ -24,7 +24,7 @@
         <td><strong>{{ doctor.employee_id }}</strong></td>
         <td>{{ doctor.full_name }}</td>
         <td>{{ doctor.email }}</td>
-        <td><span class="pb-badge dark">{{ doctor.role|role_label }}</span></td>
+        <td><span class="pb-badge dark">{{ doctor.role_label }}</span></td>
         <td>{{ doctor.assigned_services | selectattr('is_active') | map(attribute='name') | join(', ') or doctor.allowed_service_codes | join(', ') or 'None assigned' }}</td>
         <td>{{ doctor.branch.name if doctor.branch else '-' }}</td>
         <td>{{ counters[doctor.id].label if counters[doctor.id] else '-' }}</td>

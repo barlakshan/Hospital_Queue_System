@@ -37,6 +37,7 @@ A plain `python -m pytest` does not run these tests.
 | STF-08 | The serving officer sees a returning patient's earlier visit notes |
 | STF-09 | Staff can refer a patient to another service; the patient gets the new number |
 | STF-10 | Staff can give priority to a selected waiting patient |
+| STF-11 | Mark complete can also refer the patient to another service in one step |
 | AUTH-01 | A wrong password is refused |
 | AUTH-02 | Admin, manager and OPD staff land on their own dashboards |
 | AUTH-03 | Signing out ends the session |
