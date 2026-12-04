@@ -49,6 +49,22 @@ Admins create staff accounts with one of the roles above; every role except Admi
 
 The public waiting-area display shows tokens, service names, and counters only; it does not display patient names or the reason for priority.
 
+### Code layout
+
+| Path | What lives there |
+|---|---|
+| `app/__init__.py` | App factory, security headers, template helpers (`asset_url`, `role_label`, …) |
+| `app/cli.py` | `flask` CLI commands (seeding, accounts, close-day, retention) |
+| `app/models/` | SQLAlchemy models and role definitions |
+| `app/services/` | Business logic: `queue_service` (registration, calling, referrals, wait estimates), `metrics` (dashboard figures), `sms_service`, `notification_service` (Socket.IO), `user_service`, `reviews`, `patients` |
+| `app/api/` | JSON endpoints under `/api/...` |
+| `app/views/` | Server-rendered pages; `service_admin.py` holds Departments & Services |
+| `app/templates/partials/ui.html` | Reusable page components: `page_header`, `nav_link`, `flash_message` |
+| `static/js/app.js` | Behaviour on every staff page: confirmation dialog (`data-confirm`), mobile menu |
+| `static/js/officer-console.js` | Staff console and live appointment table; loaded only on pages that set `live_updates` |
+
+Views stay thin: queries that more than one page needs belong in `app/services/`.
+
 ## Local development
 
 1. Create and activate a virtual environment:

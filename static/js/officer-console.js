@@ -3,12 +3,7 @@
    Real-time queue management with WebSocket + AJAX
    ===================================================== */
 
-/* Forms that need a confirmation prompt declare it in data-confirm; the page
-   policy forbids inline onsubmit/onclick handlers. */
-document.addEventListener('submit', event => {
-  const question = event.target.dataset.confirm;
-  if (question && !window.confirm(question)) event.preventDefault();
-});
+/* Loaded only on pages with live updates (see base.html `live_updates`). */
 
 const OfficerConsole = (() => {
   let socket = null;
@@ -421,7 +416,9 @@ const OfficerConsole = (() => {
     const markup = `<span class="pb-online-dot" style="background:${s.cls === 'red' ? 'var(--pb-red)' : 'var(--pb-green)'}"></span> ${s.text}`;
     ['navbar-connection-status', 'connection-status'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.innerHTML = markup;
+      if (!el) return;
+      el.innerHTML = markup;
+      el.hidden = false;
     });
   }
 

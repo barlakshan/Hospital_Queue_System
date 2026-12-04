@@ -1,13 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Doctors — Head of Department{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Doctors</div>
-    <div class="pb-page-sub">Manage doctor accounts, their services, hospital locations and counters</div>
-  </div>
-</div>
+{{ ui.page_header('Doctors', 'Manage doctor accounts, their services, hospital locations and counters') }}
 
 <div class="pb-card">
   <div class="pb-card-header">
@@ -30,10 +26,12 @@
         <td>{{ counters[doctor.id].label if counters[doctor.id] else '-' }}</td>
         <td><span class="pb-badge {{ 'green' if doctor.is_active else 'dark' }}">{{ 'Active' if doctor.is_active else 'Inactive' }}</span></td>
         <td style="white-space:nowrap;">
-          <a href="{{ url_for('hod_view.doctor_edit', user_id=doctor.id) }}" class="btn-pb-outline" style="padding:6px 10px;">Edit</a>
+          <a href="{{ url_for('hod_view.doctor_edit', user_id=doctor.id) }}" class="btn-pb-outline btn-pb-sm">Edit</a>
           {% if doctor.is_active %}
-          <form action="{{ url_for('hod_view.doctor_deactivate', user_id=doctor.id) }}" method="POST" style="display:inline;">
-            <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Deactivate</button>
+          <form action="{{ url_for('hod_view.doctor_deactivate', user_id=doctor.id) }}" method="POST" class="d-inline"
+                data-confirm="Deactivate {{ doctor.full_name }}?" data-confirm-title="Deactivate doctor?"
+                data-confirm-detail="Their counter is released. You can reactivate the account later." data-confirm-button="Deactivate">
+            <button type="submit" class="btn-pb-danger btn-pb-sm">Deactivate</button>
           </form>
           {% endif %}
         </td>

@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Hospital QR Code — Melsta Hospitals{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Hospital QR Code</div>
-    <div class="pb-page-sub">One code for all hospital locations</div>
-  </div>
-  <a href="{{ url_for('index') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Hospital QR Code', 'One code for all hospital locations', back=url_for('index')) }}
 
 <div class="pb-card" style="max-width:640px; margin:0 auto; text-align:center;">
   <div class="pb-card-header">

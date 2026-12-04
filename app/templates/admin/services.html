@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Departments & Services — Melsta Hospitals{% endblock %}
 
 {% block content %}
@@ -7,13 +8,7 @@
   <option value="{{ department }}"></option>
   {% endfor %}
 </datalist>
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Departments &amp; Services</div>
-    <div class="pb-page-sub">Manage the services available on patient forms and in User Management.</div>
-  </div>
-  <a href="{{ url_for('index') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Departments & Services', 'Manage the services available on patient forms and in User Management.', back=url_for('index')) }}
 
 <section class="pb-card mb-4" style="max-width:760px;">
   <div class="pb-card-header">
@@ -64,7 +59,7 @@
                 <input class="pb-form-control mb-2" id="service-prefix-{{ service.id }}" name="prefix" value="{{ service.prefix }}" maxlength="2" pattern="[A-Za-z0-9]{1,2}" required>
                 <label class="pb-form-label" for="service-average-{{ service.id }}">Average service time (minutes)</label>
                 <input class="pb-form-control mb-2" id="service-average-{{ service.id }}" name="avg_service_min" type="number" min="1" max="240" value="{{ service.avg_service_min }}" required>
-                <button type="submit" class="btn-pb-primary" style="padding:6px 10px;">Save changes</button>
+                <button type="submit" class="btn-pb-primary btn-pb-sm">Save changes</button>
               </form>
             </details>
           </td>
@@ -116,8 +111,10 @@
                 {{ 'Deactivate' if service.is_active else 'Activate' }}
               </button>
             </form>
-            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-delete-service="{{ service.name }}">
-              <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Delete</button>
+            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-confirm="Do you want to delete {{ service.name }}?"
+                  data-confirm-title="Delete service?" data-confirm-button="Delete"
+                  data-confirm-detail="Only the service is deleted. Patient records and history are kept. This cannot be undone.">
+              <button type="submit" class="btn-pb-danger btn-pb-sm">Delete</button>
             </form>
           </td>
         </tr>
@@ -129,38 +126,4 @@
   </div>
 </section>
 
-<dialog id="delete-service-dialog" aria-labelledby="delete-service-title"
-        style="border:0;border-radius:12px;padding:20px;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.25);">
-  <h2 id="delete-service-title" style="font-size:16px;margin-bottom:8px;">
-    <i class="ti ti-alert-triangle" style="color:var(--pb-red);margin-right:6px"></i>Delete service?
-  </h2>
-  <p style="font-size:13px;margin-bottom:6px;">Do you want to delete <strong id="delete-service-name"></strong>?</p>
-  <p class="text-muted" style="font-size:12px;">Only the service is deleted. Patient records and history are kept. This cannot be undone.</p>
-  <form method="dialog" class="d-flex justify-content-end gap-2">
-    <button type="submit" class="btn-pb-outline" value="no" autofocus>No</button>
-    <button type="submit" class="btn-pb-danger" value="yes">Yes</button>
-  </form>
-</dialog>
-{% endblock %}
-
-{% block scripts %}
-<script nonce="{{ csp_nonce }}">
-  (() => {
-    const dialog = document.getElementById('delete-service-dialog');
-    let pendingForm = null;
-    document.querySelectorAll('form[data-delete-service]').forEach(form => {
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        pendingForm = form;
-        document.getElementById('delete-service-name').textContent = form.dataset.deleteService;
-        dialog.returnValue = '';
-        dialog.showModal();
-      });
-    });
-    dialog.addEventListener('close', () => {
-      if (dialog.returnValue === 'yes' && pendingForm) pendingForm.submit();
-      pendingForm = null;
-    });
-  })();
-</script>
 {% endblock %}

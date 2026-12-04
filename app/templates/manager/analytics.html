@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Department Analytics — Melsta Hospitals{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Branch Analytics</div>
-    <div class="pb-page-sub">Performance for {{ branch.name if branch else 'your branch' }}</div>
-  </div>
-  <a href="/manager/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Branch Analytics', 'Performance for ' ~ (branch.name if branch else 'your branch'), back=url_for('manager_view.dashboard')) }}
 
 <div class="pb-stat-grid">
   <div class="pb-stat-card">
@@ -47,7 +42,7 @@
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
         {% for svc in service_stats %}
         <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#444;">
-          <span style="width:10px;height:10px;border-radius:2px;background:#c80000;"></span>
+          <span style="width:10px;height:10px;border-radius:2px;background:{{ svc.colour }};"></span>
           {{ svc.name }}: {{ svc.count }}
         </div>
         {% endfor %}
@@ -73,7 +68,7 @@
     labels: {{ service_stats | map(attribute='name') | list | tojson }},
     datasets: [{
       data: {{ service_stats | map(attribute='count') | list | tojson }},
-      backgroundColor: ['#c80000','#99c630','#FFCB47','#4c4e54','#d1d2d5'],
+      backgroundColor: {{ service_stats | map(attribute='colour') | list | tojson }},
       borderWidth: 0,
       hoverOffset: 4,
     }]

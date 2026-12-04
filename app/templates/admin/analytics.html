@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Analytics — Admin Dashboard{% endblock %}
 
 {% block head %}
@@ -23,15 +24,9 @@
 {% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Business analytics</div>
-    <div class="pb-page-sub">Patient demand and growth across all active locations and departments</div>
-  </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="{{ url_for('admin_view.export_analytics') }}" class="btn-pb-outline"><i class="ti ti-download"></i> Export to Excel</a>
-    <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-  </div>
+{% call ui.page_header('Business analytics', 'Patient demand and growth across all active locations and departments', back=url_for('admin_view.dashboard')) %}
+  <a href="{{ url_for('admin_view.export_analytics') }}" class="btn-pb-outline"><i class="ti ti-download"></i> Export to Excel</a>
+{% endcall %}
 </div>
 
 <div class="analytics-metrics">

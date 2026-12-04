@@ -23,5 +23,5 @@ def hospital_qr_data_uri() -> str:
     qr.add_data(hospital_qr_payload())
     qr.make(fit=True)
     buffer = io.BytesIO()
-    qr.make_image(fill_color="#c80000", back_color="white").save(buffer, format="PNG")
+    qr.make_image(fill_color="black", back_color="white").save(buffer, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")

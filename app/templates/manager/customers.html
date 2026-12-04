@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Patients — Operations Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Patients</div>
-    <div class="pb-page-sub">Recent patients for {{ branch.name if branch else 'your location' }}</div>
-  </div>
-  <a href="/manager/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Patients', 'Recent patients for ' ~ (branch.name if branch else 'your location'), back=url_for('manager_view.dashboard')) }}
 
 <div class="pb-card">
   <div class="pb-card-header">

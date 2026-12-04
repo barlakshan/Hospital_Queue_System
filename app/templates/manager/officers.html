@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Officer Management — Manager Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Officer Management</div>
-    <div class="pb-page-sub">Add OPD and Pharmacy staff for {{ branch.name if branch else 'your location' }}</div>
-  </div>
-  <a href="/manager/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Officer Management', 'Add OPD and Pharmacy staff for ' ~ (branch.name if branch else 'your location'), back=url_for('manager_view.dashboard')) }}
 
 <div class="pb-card" style="max-width:760px; margin-bottom:16px;">
   <div class="pb-card-header">

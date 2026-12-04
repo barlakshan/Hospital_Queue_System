@@ -10,6 +10,11 @@ class AppointmentStatus:
 
     ALL = (PENDING, SCHEDULED, REJECTED, DONE)
     OPEN = (PENDING, SCHEDULED)
+    # pending -> scheduled/rejected -> done. Rejected and done are final.
+    NEXT = {
+        PENDING: (SCHEDULED, REJECTED),
+        SCHEDULED: (DONE, REJECTED),
+    }
 
 
 class AppointmentRequest(db.Model):

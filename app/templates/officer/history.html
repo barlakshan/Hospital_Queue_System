@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Service History — Officer Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Service History</div>
-    <div class="pb-page-sub">Completed patient visits today for {{ branch.name if branch else 'your location' }}</div>
-  </div>
-  <a href="/officer/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Service History', 'Completed patient visits today for ' ~ (branch.name if branch else 'your location'), back=url_for('officer.dashboard')) }}
 
 <div class="pb-card">
   <div class="pb-card-header">

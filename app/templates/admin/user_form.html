@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}{{ 'Edit' if user else 'New' }} User — Hospital Administration{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">{{ 'Edit User' if user else 'New User' }}</div>
-    <div class="pb-page-sub">Manage staff accounts, roles, services, and hospital locations</div>
-  </div>
-  <a href="/admin/users" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header(('Edit User' if user else 'New User'), 'Manage staff accounts, roles, services, and hospital locations', back=url_for('admin_view.users')) }}
 
 <div class="pb-card" style="max-width:760px;">
   <div class="pb-card-header">
@@ -78,7 +73,7 @@
       {% endif %}
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button type="submit" class="btn-pb-primary">{{ 'Update user' if user else 'Create user' }}</button>
-        <a href="/admin/users" class="btn-pb-outline">Cancel</a>
+        <a href="{{ url_for('admin_view.users') }}" class="btn-pb-outline">Cancel</a>
       </div>
     </form>
   </div>

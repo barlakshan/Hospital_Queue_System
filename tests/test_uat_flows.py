@@ -311,10 +311,12 @@ def test_admin_user_list_displays_all_roles_with_visible_labels(client):
         ("Dentist", "dark"),
         ("Cardiologists", "dark"),
         ("Dermatologists", "dark"),
-        ("Department / Operations Manager", "yellow"),
-        ("Reception / OPD Staff", "green"),
-        ("Department Staff", "dark"),
-        ("Specialist Doctor", "dark"),
+        # Same names as the role picker on the user form (ROLE_LABELS).
+        ("Location Manager", "yellow"),
+        ("Head of Department", "red"),
+        ("Lobby Officer (legacy)", "green"),
+        ("Loan Officer (legacy)", "dark"),
+        ("Specialist Doctor (legacy)", "dark"),
     ]:
         assert role_label.encode() in response.data
         assert f'class="pb-badge {badge_class}"'.encode() in response.data

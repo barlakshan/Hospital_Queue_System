@@ -5,168 +5,104 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Melsta Hospitals — Smart Queue Management{% endblock %}</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
-
-  <!-- Bootstrap 5 -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
-  <!-- Tabler Icons -->
   <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.3.0/dist/tabler-icons.min.css" rel="stylesheet" integrity="sha384-ir0fR0HzKEQ1x1XwqY5+0wIbrIgY45nvWPjIQy7+rjcwW7L0cHDytvEHKS3tIxBZ" crossorigin="anonymous">
-  <!-- Hospital queue design system -->
-  <link href="{{ url_for('static', filename='css/pbqms.css') }}" rel="stylesheet">
-
+  <link href="{{ asset_url('css/pbqms.css') }}" rel="stylesheet">
   {% block head %}{% endblock %}
 </head>
 <body>
+{% import "partials/ui.html" as ui with context %}
 
 {% if current_user.is_authenticated %}
-<!-- Top navbar -->
+{%- set role = current_user.role.value %}
 <nav class="pb-navbar">
-  <a class="pb-navbar-brand" href="/">
-    <div class="pb-navbar-logo">MH</div>
-    <div>
-      <div class="pb-navbar-name">Melsta Hospitals</div>
-      <div style="font-size:9px;color:rgba(255,255,255,.6);">Smart Queue Management</div>
-    </div>
-  </a>
+  <div class="d-flex align-items-center">
+    <button type="button" class="pb-nav-toggle" id="pb-nav-toggle"
+            aria-controls="pb-sidebar" aria-expanded="false" aria-label="Open menu">
+      <i class="ti ti-menu-2" aria-hidden="true"></i>
+    </button>
+    <a class="pb-navbar-brand" href="{{ url_for('index') }}">
+      <div class="pb-navbar-logo">MH</div>
+      <div>
+        <div class="pb-navbar-name">Melsta Hospitals</div>
+        <div class="pb-navbar-sub-label">Smart Queue Management</div>
+      </div>
+    </a>
+  </div>
   <div class="pb-navbar-right">
     <div class="pb-navbar-chip">
-      <i class="ti ti-building" style="font-size:11px;margin-right:3px"></i>
+      <i class="ti ti-building" aria-hidden="true"></i>
       {{ current_user.branch.name if current_user.branch else 'All Locations' }}
     </div>
-    <div class="pb-navbar-chip" id="navbar-connection-status">
-      <span class="pb-online-dot"></span> Online
-    </div>
+    {#- Shown by the live pages once their connection state is known. #}
+    <div class="pb-navbar-chip" id="navbar-connection-status" hidden></div>
     <div class="pb-navbar-user">
-      <div class="pb-navbar-avatar">{{ current_user.full_name[:2].upper() }}</div>
+      <div class="pb-navbar-avatar" aria-hidden="true">{{ current_user.full_name[:2].upper() }}</div>
       <div>
         <div>{{ current_user.full_name }}</div>
-        <div style="font-size:9px;opacity:.6;">{{ {
-          'admin': 'System Administrator',
-          'opd': 'OPD',
-          'pharmacy': 'Pharmacy',
-          'dentist': 'Dentist',
-          'cardiologists': 'Cardiologists',
-          'dermatologists': 'Dermatologists',
-          'branch_manager': 'Department / Operations Manager',
-          'head_of_department': 'Head of Department',
-          'lobby_officer': 'Reception / OPD Staff',
-          'loan_officer': 'Department Staff',
-          'specialist_doctor': 'Specialist Doctor'
-        }.get(current_user.role.value, current_user.role.value.replace('_',' ').title()) }}</div>
+        <div class="pb-navbar-role">{{ current_user.role|role_label }}</div>
       </div>
     </div>
   </div>
 </nav>
 
-<!-- Sidebar -->
-<aside class="pb-sidebar">
+<aside class="pb-sidebar" id="pb-sidebar" aria-label="Main menu">
   <div class="pb-sidebar-section">Main</div>
 
-  {% if current_user.role.value in ['opd','pharmacy','dentist','cardiologists','dermatologists','lobby_officer','loan_officer','specialist_doctor'] %}
-    <a href="/officer/dashboard" class="pb-sidebar-link {% if request.path == '/officer/dashboard' %}active{% endif %}">
-      <i class="ti ti-layout-dashboard"></i> Staff Dashboard
-      <span class="pb-sidebar-badge" id="sidebar-waiting-count">—</span>
-    </a>
-    <a href="/officer/queue" class="pb-sidebar-link {% if '/queue' in request.path %}active{% endif %}">
-      <i class="ti ti-list-numbers"></i> Department Queue
-    </a>
-    <a href="/officer/history" class="pb-sidebar-link">
-      <i class="ti ti-history"></i> History
-    </a>
+  {% if role in ['opd', 'pharmacy', 'dentist', 'cardiologists', 'dermatologists',
+                 'lobby_officer', 'loan_officer', 'specialist_doctor'] %}
+    {{ ui.nav_link('officer.dashboard', 'layout-dashboard', 'Staff Dashboard', badge_id='sidebar-waiting-count') }}
+    {{ ui.nav_link('officer.queue', 'list-numbers', 'Department Queue') }}
+    {{ ui.nav_link('officer.history', 'history', 'History') }}
+  {% elif role == 'branch_manager' %}
+    {{ ui.nav_link('manager_view.dashboard', 'layout-dashboard', 'Dashboard', also=['manager_view.reviews']) }}
+    {{ ui.nav_link('manager_view.analytics', 'chart-bar', 'Analytics') }}
+    {{ ui.nav_link('manager_view.officers', 'users', 'Staff') }}
+    {{ ui.nav_link('manager_view.other_queue', 'circle-dots', 'Department Queue') }}
+    {{ ui.nav_link('officer.dashboard', 'stethoscope', 'Staff Console') }}
+    {{ ui.nav_link('manager_view.customers', 'address-book', 'Patients') }}
+  {% elif role == 'head_of_department' %}
+    {{ ui.nav_link('hod_view.doctors', 'users', 'Doctors', also=['hod_view.doctor_new', 'hod_view.doctor_edit']) }}
+    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Departments & Services') }}
+  {% elif role == 'admin' %}
+    {{ ui.nav_link('admin_view.dashboard', 'layout-dashboard', 'Dashboard') }}
+    {#- A location's operations pages are reached from Hospital Locations. #}
+    {{ ui.nav_link('admin_view.branches', 'building', 'Hospital Locations',
+                   also=['admin_view.branch_new', 'admin_view.branch_edit', 'manager_view.hospital_qr',
+                         'manager_view.dashboard', 'manager_view.analytics', 'manager_view.customers',
+                         'manager_view.officers', 'manager_view.other_queue', 'manager_view.reviews']) }}
+    {{ ui.nav_link('admin_view.users', 'users', 'Users', also=['admin_view.user_new', 'admin_view.user_edit']) }}
+    {{ ui.nav_link('admin_view.dashboard', 'calendar-event', 'Appointment requests',
+                   href=url_for('admin_view.dashboard', _anchor='appointment-requests'), active=false) }}
+    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Departments & Services') }}
+    {{ ui.nav_link('admin_view.analytics', 'chart-area', 'Analytics') }}
+    {{ ui.nav_link('admin_view.customers', 'address-book', 'Patients') }}
+    {{ ui.nav_link('admin_view.audit_logs_view', 'shield-check', 'Audit Logs') }}
   {% endif %}
 
-  {% if current_user.role.value == 'branch_manager' %}
-    <a href="/manager/dashboard" class="pb-sidebar-link {% if request.path == '/manager/dashboard' %}active{% endif %}">
-      <i class="ti ti-layout-dashboard"></i> Dashboard
-    </a>
-    <a href="/manager/analytics" class="pb-sidebar-link">
-      <i class="ti ti-chart-bar"></i> Analytics
-    </a>
-    <a href="{{ url_for('manager_view.officers') }}" class="pb-sidebar-link">
-      <i class="ti ti-users"></i> Staff
-    </a>
-    <a href="/manager/queue/departments" class="pb-sidebar-link">
-      <i class="ti ti-circle-dots"></i> Department Queue
-    </a>
-    <a href="/manager/customers" class="pb-sidebar-link">
-      <i class="ti ti-address-book"></i> Patients
-    </a>
+  {% if role == 'admin' %}
+    <div class="pb-sidebar-section pb-sidebar-divider">Tools</div>
+    {{ ui.nav_link('admin_view.displays', 'device-tv', 'Waiting-Area Displays') }}
+  {% elif current_user.branch %}
+    <div class="pb-sidebar-section pb-sidebar-divider">Tools</div>
+    {{ ui.nav_link('display.screen', 'device-tv', 'Display Screen',
+                   args={'branch_code': current_user.branch.code}, new_tab=true) }}
+    {{ ui.nav_link('manager_view.hospital_qr', 'qrcode', 'Hospital QR Code') }}
   {% endif %}
 
-  {% if current_user.role.value == 'head_of_department' %}
-    <a href="{{ url_for('hod_view.doctors') }}" class="pb-sidebar-link {% if request.path.startswith('/hod/doctors') %}active{% endif %}">
-      <i class="ti ti-users"></i> Doctors
-    </a>
-    <a href="{{ url_for('admin_view.services') }}" class="pb-sidebar-link {% if request.path == '/admin/services' %}active{% endif %}">
-      <i class="ti ti-stethoscope"></i> Departments &amp; Services
-    </a>
-  {% endif %}
-
-  {% if current_user.role.value == 'admin' %}
-    <a href="/admin/dashboard" class="pb-sidebar-link {% if request.path == '/admin/dashboard' %}active{% endif %}">
-      <i class="ti ti-layout-dashboard"></i> Dashboard
-    </a>
-    <a href="/admin/branches" class="pb-sidebar-link">
-      <i class="ti ti-building"></i> Hospital Locations
-    </a>
-    <a href="/admin/users" class="pb-sidebar-link">
-      <i class="ti ti-users"></i> Users
-    </a>
-    <a href="/admin/dashboard#appointment-requests" class="pb-sidebar-link">
-      <i class="ti ti-calendar-event"></i> Appointment requests
-    </a>
-    <a href="{{ url_for('admin_view.services') }}" class="pb-sidebar-link">
-      <i class="ti ti-stethoscope"></i> Departments &amp; Services
-    </a>
-    <a href="/admin/analytics" class="pb-sidebar-link">
-      <i class="ti ti-chart-area"></i> Analytics
-    </a>
-    <a href="/admin/customers" class="pb-sidebar-link">
-      <i class="ti ti-address-book"></i> Patients
-    </a>
-    <a href="/admin/audit-logs" class="pb-sidebar-link">
-      <i class="ti ti-shield-check"></i> Audit Logs
-    </a>
-  {% endif %}
-
-  {% if current_user.role.value == 'admin' or current_user.branch %}
-  <div class="pb-sidebar-section" style="margin-top:12px;">Tools</div>
-  {% endif %}
-  {% if current_user.role.value == 'admin' %}
-    <a href="{{ url_for('admin_view.displays') }}" class="pb-sidebar-link {% if request.path == '/admin/displays' %}active{% endif %}">
-      <i class="ti ti-device-tv"></i> Waiting-Area Displays
-    </a>
-  {% else %}
-    {% if current_user.branch %}
-    <a href="{{ url_for('display.screen', branch_code=current_user.branch.code) }}" target="_blank" class="pb-sidebar-link">
-      <i class="ti ti-device-tv"></i> Display Screen
-    </a>
-    <a href="{{ url_for('manager_view.hospital_qr') }}" class="pb-sidebar-link">
-      <i class="ti ti-qrcode"></i> Hospital QR Code
-    </a>
-    {% endif %}
-  {% endif %}
-
-  <div class="pb-sidebar-section" style="margin-top:12px;">Account</div>
-  <a href="{{ url_for('auth_view.change_password') }}" class="pb-sidebar-link">
-    <i class="ti ti-key"></i> Change password
-  </a>
-  <form method="post" action="{{ url_for('auth_view.logout') }}" style="margin:0;">
-    <button type="submit" class="pb-sidebar-link" style="background:none;border:0;width:100%;text-align:left;cursor:pointer;">
-      <i class="ti ti-logout"></i> Sign out
+  <div class="pb-sidebar-section pb-sidebar-divider">Account</div>
+  {{ ui.nav_link('auth_view.change_password', 'key', 'Change password') }}
+  <form method="post" action="{{ url_for('auth_view.logout') }}" class="m-0">
+    <button type="submit" class="pb-sidebar-link pb-sidebar-button">
+      <i class="ti ti-logout" aria-hidden="true"></i> Sign out
     </button>
   </form>
 </aside>
 
-<!-- Main content -->
-<main class="pb-main">
-  {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for cat, msg in messages %}
-      <div class="pb-alert {{ 'green' if cat == 'success' else 'red' if cat == 'danger' else 'yellow' }}">
-        <i class="ti ti-{{ 'circle-check' if cat == 'success' else 'alert-circle' }}"></i>
-        {{ msg }}
-      </div>
-    {% endfor %}
-  {% endwith %}
+<main class="pb-main" id="main">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    {{ ui.flash_message(category, message) }}
+  {% endfor %}
 
   {% block content %}{% endblock %}
 
@@ -175,16 +111,30 @@
   </footer>
 </main>
 
+<dialog class="pb-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+  <form method="dialog">
+    <h2 class="pb-dialog-title" id="confirm-dialog-title">
+      <i class="ti ti-alert-triangle" aria-hidden="true"></i><span data-slot="title">Are you sure?</span>
+    </h2>
+    <p class="pb-dialog-text" data-slot="message"></p>
+    <p class="pb-dialog-detail" data-slot="detail"></p>
+    <div class="pb-dialog-actions">
+      <button type="submit" class="btn-pb-outline" value="no" autofocus>Cancel</button>
+      <button type="submit" class="btn-pb-danger" value="yes" data-slot="confirm">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
 {% else %}
   {% block public_content %}{% endblock %}
 {% endif %}
 
-<!-- Bootstrap 5 JS -->
-<script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
-<!-- Socket.IO -->
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/app.js') }}"></script>
+{#- Pages with live updates set `live_updates = true` at the top level. #}
+{% if live_updates %}
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/socket.io@4.7.2/client-dist/socket.io.min.js" integrity="sha384-mZLF4UVrpi/QTWPA7BjNPEnkIfRFn4ZEO3Qt/HFklTJBj/gBOV8G3HcKn4NfQblz" crossorigin="anonymous"></script>
-<!-- Hospital queue controls -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/officer-console.js', v=6) }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ asset_url('js/officer-console.js') }}"></script>
+{% endif %}
 
 {% block scripts %}{% endblock %}
 </body>

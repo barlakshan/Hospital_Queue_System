@@ -67,6 +67,47 @@ class QueueService:
         return token
 
     @staticmethod
+    def service_ids_for(user) -> list:
+        """Ids of the active services this staff member may call."""
+        codes = user.allowed_service_codes
+        if not codes:
+            return []
+        return [service_id for (service_id,) in
+                db.session.query(ServiceType.id).filter(ServiceType.code.in_(codes))]
+
+    @staticmethod
+    def waiting_for(user) -> list:
+        """Today's waiting patients for this staff member, in calling order
+        (confirmed priority first, then first come, first served)."""
+        return (QueueToken.query
+                .filter(QueueToken.branch_id == user.branch_id,
+                        QueueToken.status == TokenStatus.WAITING,
+                        QueueToken.queue_date == local_today(),
+                        QueueToken.service_type_id.in_(QueueService.service_ids_for(user)))
+                .order_by(QueueToken.is_priority.desc(), QueueToken.id.asc())
+                .all())
+
+    @staticmethod
+    def wait_estimates(tokens) -> dict:
+        """{token id: estimated wait} for a list from waiting_for().
+
+        Same result as estimate_wait() per token, but with one staffing
+        query per service instead of two queries per patient. The list must
+        hold every waiting token of its services, in calling order, so a
+        token's place in it is its position in the queue.
+        """
+        ahead, staff, estimates = {}, {}, {}
+        for token in tokens:
+            key = token.service_type_id
+            if key not in staff:
+                staff[key] = QueueService.staff_on_duty(token.branch_id, key)
+            position = ahead.get(key, 0)
+            ahead[key] = position + 1
+            per_patient = token.service_type.avg_service_min or 10
+            estimates[token.id] = -(-position * per_patient // staff[key])
+        return estimates
+
+    @staticmethod
     def open_token_for(user):
         """The token this staff member has called and not yet finished."""
         return (QueueToken.query
@@ -288,8 +329,7 @@ class QueueService:
                 f"Complete or mark no-show for token {open_token.token_number} first", 409
             )
 
-        service_ids = [s.id for s in ServiceType.query.filter(
-            ServiceType.code.in_(officer_user.allowed_service_codes)).all()]
+        service_ids = QueueService.service_ids_for(officer_user)
 
         token = (QueueToken.query
                  .filter(QueueToken.branch_id == branch_id,

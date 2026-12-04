@@ -1,7 +1,7 @@
-from flask import request, jsonify, current_app
+from flask import request, jsonify
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
-from app.api import admin_bp
+from app.api import admin_bp, json_object
 from app.api.auth import refresh_login
 from app.models import Branch, User, UserRole, AuditLog, Counter, ServiceType
 from app.extensions import db
@@ -11,11 +11,6 @@ from app.services.user_service import UserInputError
 from app.utils.decorators import require_role, audit_action
 from app.utils.timeutil import iso_local
 from app.utils.validators import validate_branch_code, validate_branch_fields
-
-
-def _json_object():
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else None
 
 
 @admin_bp.get("/branches")
@@ -35,7 +30,7 @@ def list_branches():
 @require_role(UserRole.ADMIN)
 @audit_action("create_branch")
 def create_branch():
-    data = _json_object()
+    data = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     if not data.get("name") or not data.get("code"):
@@ -62,7 +57,7 @@ def create_branch():
 @audit_action("update_branch")
 def update_branch(branch_id):
     branch = db.get_or_404(Branch, branch_id)
-    data   = _json_object()
+    data   = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     error = validate_branch_fields(data)
@@ -134,7 +129,7 @@ def list_users():
 @require_role(UserRole.ADMIN)
 @audit_action("create_user")
 def create_user():
-    data = _json_object()
+    data = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     required = ["employee_id", "full_name", "email", "password", "role"]
@@ -179,7 +174,7 @@ def create_user():
 @audit_action("update_user")
 def update_user(user_id):
     user = db.get_or_404(User, user_id)
-    data = _json_object()
+    data = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     if user.id == current_user.id and (
@@ -296,7 +291,7 @@ def list_customers():
 @require_role(UserRole.ADMIN, UserRole.BRANCH_MANAGER)
 @audit_action("create_counter")
 def create_counter():
-    data = _json_object()
+    data = json_object()
     if data is None or not isinstance(data.get("branch_id"), int) \
             or not isinstance(data.get("label"), str) or not data["label"].strip():
         return jsonify({"error": "branch_id (int) and label are required"}), 400

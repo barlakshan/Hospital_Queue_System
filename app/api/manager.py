@@ -1,14 +1,17 @@
-from flask import request, jsonify
-from flask_login import login_required, current_user
+"""JSON API for location managers (and admins, who pass ?branch_id=)."""
+from flask import jsonify, request
+from flask_login import current_user, login_required
+from sqlalchemy import func
+
 from app.api import manager_bp
-from app.models import (QueueToken, TokenStatus, UserRole, SatisfactionRating,
-                          ServiceType, User, Counter)
+from app.extensions import db
+from app.models import (
+    OPEN_STATUSES, Branch, Counter, Customer, QueueToken, SatisfactionRating,
+    TokenStatus, User, UserRole,
+)
+from app.services import metrics
 from app.services.audit_service import AuditService
 from app.utils.decorators import audit_action, require_role
-from app.extensions import db
-from sqlalchemy import func
-from datetime import timedelta
-from app.models import OPEN_STATUSES, Branch
 from app.utils.timeutil import local_today
 
 
@@ -30,19 +33,14 @@ def dashboard():
     branch_id, error = _branch_id_or_error()
     if error:
         return error
-    total     = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today).count()
-    done      = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                            status=TokenStatus.COMPLETED).count()
-    waiting   = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                            status=TokenStatus.WAITING).count()
-    avg_r     = db.session.query(func.avg(SatisfactionRating.rating)).join(QueueToken).filter(
-        QueueToken.branch_id == branch_id, QueueToken.queue_date == today).scalar()
+    totals = metrics.day_totals(branch_id, today)
+    avg_rating, _ = metrics.rating_stats(today, branch_id=branch_id)
     return jsonify({
-        "total_today":     total,
-        "completed":       done,
-        "waiting":         waiting,
-        "avg_rating":      round(float(avg_r or 0), 1),
-        "completion_pct":  round(done / total * 100) if total else 0,
+        "total_today":     totals["total"],
+        "completed":       totals["completed"],
+        "waiting":         totals["waiting"],
+        "avg_rating":      avg_rating or 0,
+        "completion_pct":  totals["completion_pct"],
     })
 
 
@@ -54,15 +52,9 @@ def analytics_today():
     branch_id, error = _branch_id_or_error()
     if error:
         return error
-    by_service = (db.session.query(ServiceType.name, ServiceType.code,
-                                    func.count(QueueToken.id))
-                  .join(QueueToken, QueueToken.service_type_id == ServiceType.id)
-                  .filter(QueueToken.branch_id == branch_id,
-                           QueueToken.queue_date == today)
-                  .group_by(ServiceType.id).all())
     return jsonify({
         "by_service": [{"service": n, "code": c, "count": cnt}
-                       for n, c, cnt in by_service]
+                       for n, c, cnt in metrics.service_breakdown(branch_id, today)]
     })
 
 
@@ -74,13 +66,8 @@ def analytics_range():
     branch_id, error = _branch_id_or_error()
     if error:
         return error
-    today     = local_today()
-    result    = []
-    for i in range(days - 1, -1, -1):
-        d   = today - timedelta(days=i)
-        cnt = QueueToken.query.filter_by(branch_id=branch_id, queue_date=d).count()
-        result.append({"date": d.isoformat(), "count": cnt})
-    return jsonify(result)
+    return jsonify([{"date": day.isoformat(), "count": count}
+                    for day, count in metrics.daily_counts(branch_id, local_today(), days)])
 
 
 @manager_bp.get("/officers/performance")
@@ -130,7 +117,6 @@ def transfer_token(token_id):
 @login_required
 @require_role(UserRole.BRANCH_MANAGER, UserRole.ADMIN)
 def branch_customers():
-    from app.models import Customer
     branch_id, error = _branch_id_or_error()
     if error:
         return error

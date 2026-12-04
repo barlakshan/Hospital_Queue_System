@@ -5,7 +5,10 @@ Every function returns None when there isn't enough data; templates show
 """
 from datetime import timedelta
 
-from app.models import QueueToken, TokenStatus, User
+from sqlalchemy import func
+
+from app.extensions import db
+from app.models import QueueToken, SatisfactionRating, ServiceType, TokenStatus, User
 from app.utils.timeutil import minutes_between, utcnow
 
 ONLINE_WINDOW = timedelta(minutes=5)
@@ -15,6 +18,62 @@ ACTIVE_WINDOW = timedelta(minutes=15)
 def _avg(values):
     values = [v for v in values if v is not None]
     return round(sum(values) / len(values)) if values else None
+
+
+def day_totals(branch_id, day) -> dict:
+    """A location's tokens for one day by outcome, in a single query."""
+    rows = (db.session.query(QueueToken.status, QueueToken.is_priority, func.count(QueueToken.id))
+            .filter(QueueToken.branch_id == branch_id, QueueToken.queue_date == day)
+            .group_by(QueueToken.status, QueueToken.is_priority).all())
+    totals = {"total": 0, "completed": 0, "waiting": 0, "priority_waiting": 0}
+    for status, is_priority, count in rows:
+        totals["total"] += count
+        if status == TokenStatus.COMPLETED:
+            totals["completed"] += count
+        elif status == TokenStatus.WAITING:
+            totals["waiting"] += count
+            if is_priority:
+                totals["priority_waiting"] += count
+    totals["completion_pct"] = (round(totals["completed"] / totals["total"] * 100)
+                                if totals["total"] else 0)
+    return totals
+
+
+def rating_stats(day, branch_id=None, served_by=None):
+    """(average rating rounded to 0.1 or None, number of ratings) for visits
+    on `day`, optionally for one location and/or one staff member."""
+    query = (db.session.query(func.avg(SatisfactionRating.rating), func.count(SatisfactionRating.id))
+             .join(QueueToken, SatisfactionRating.token_id == QueueToken.id)
+             .filter(QueueToken.queue_date == day))
+    if branch_id is not None:
+        query = query.filter(QueueToken.branch_id == branch_id)
+    if served_by is not None:
+        query = query.filter(QueueToken.served_by == served_by)
+    average, count = query.one()
+    return (round(float(average), 1) if average is not None else None), count or 0
+
+
+def service_breakdown(branch_id, day) -> list:
+    """[(service name, code, tokens)] for each service with tokens at a
+    location on one day, by name."""
+    return (db.session.query(ServiceType.name, ServiceType.code, func.count(QueueToken.id))
+            .join(QueueToken, QueueToken.service_type_id == ServiceType.id)
+            .filter(QueueToken.branch_id == branch_id, QueueToken.queue_date == day)
+            .group_by(ServiceType.id, ServiceType.name, ServiceType.code)
+            .order_by(ServiceType.name)
+            .all())
+
+
+def daily_counts(branch_id, end, days) -> list:
+    """[(date, tokens)] for the `days` days ending on `end`, oldest first,
+    including days with no tokens. One query for the whole range."""
+    start = end - timedelta(days=days - 1)
+    counts = dict(db.session.query(QueueToken.queue_date, func.count(QueueToken.id))
+                  .filter(QueueToken.branch_id == branch_id,
+                          QueueToken.queue_date.between(start, end))
+                  .group_by(QueueToken.queue_date).all())
+    return [(day, counts.get(day, 0))
+            for day in (start + timedelta(days=offset) for offset in range(days))]
 
 
 def pct_change(current, previous):

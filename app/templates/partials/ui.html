@@ -1,0 +1,53 @@
+{#- Reusable page components. Import with context so `request` is visible:
+      {% import "partials/ui.html" as ui with context %}
+-#}
+
+{#- Sidebar link. Active when the current endpoint is `endpoint` or one of
+    `also` (or as `active` says, when given); `href` overrides the URL built
+    from `endpoint` and `args`. -#}
+{% macro nav_link(endpoint, icon, label, also=(), args={}, href=none, badge_id=none,
+                  new_tab=false, active=none) -%}
+{%- if active is none %}{% set active = request.endpoint == endpoint or request.endpoint in also %}{% endif -%}
+<a href="{{ href or url_for(endpoint, **args) }}"
+   class="pb-sidebar-link{{ ' active' if active }}"
+   {%- if active %} aria-current="page"{% endif %}
+   {%- if new_tab %} target="_blank" rel="noopener"{% endif %}>
+  <i class="ti ti-{{ icon }}" aria-hidden="true"></i> {{ label }}
+  {%- if badge_id %}<span class="pb-sidebar-badge" id="{{ badge_id }}">—</span>{% endif %}
+</a>
+{%- endmacro %}
+
+{#- Page title row. Extra buttons go in the call block:
+      {% call ui.page_header("Users", "Manage accounts", back=url_for(...)) %}
+        <a class="btn-pb-primary" href="...">New user</a>
+      {% endcall %}
+-#}
+{% macro page_header(title, subtitle=none, back=none) -%}
+<div class="pb-page-header">
+  <div>
+    <h1 class="pb-page-title">{{ title }}</h1>
+    {%- if subtitle %}
+    <div class="pb-page-sub">{{ subtitle }}</div>
+    {%- endif %}
+  </div>
+  {%- if caller is defined or back %}
+  <div class="pb-page-actions">
+    {%- if caller is defined %}{{ caller() }}{% endif %}
+    {%- if back %}
+    <a href="{{ back }}" class="btn-pb-outline"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back</a>
+    {%- endif %}
+  </div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{#- One flashed message. -#}
+{% macro flash_message(category, message) -%}
+{%- set style = {'success': ('green', 'circle-check'), 'danger': ('red', 'alert-circle'),
+                 'warning': ('yellow', 'alert-triangle'), 'info': ('dark', 'info-circle')}
+                .get(category, ('yellow', 'alert-circle')) -%}
+<div class="pb-alert {{ style[0] }}" role="{{ 'alert' if category == 'danger' else 'status' }}">
+  <i class="ti ti-{{ style[1] }}" aria-hidden="true"></i>
+  {{ message }}
+</div>
+{%- endmacro %}

@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Audit Logs — Admin Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Audit Logs</div>
-    <div class="pb-page-sub">System activity and administrative actions</div>
-  </div>
-  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Audit Logs', 'System activity and administrative actions', back=url_for('admin_view.dashboard')) }}
 
 <div class="pb-card">
   <div class="pb-card-header">

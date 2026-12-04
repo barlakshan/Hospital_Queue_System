@@ -1,16 +1,11 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}{{ 'Edit' if doctor else 'New' }} Doctor — Head of Department{% endblock %}
 
 {% block content %}
 {# After a rejected submission, show what was typed rather than the saved values. #}
 {% set posted = request.method == 'POST' %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">{{ 'Edit Doctor' if doctor else 'New Doctor' }}</div>
-    <div class="pb-page-sub">Account, specialty, services, hospital location and counter</div>
-  </div>
-  <a href="{{ url_for('hod_view.doctors') }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header(('Edit Doctor' if doctor else 'New Doctor'), 'Account, specialty, services, hospital location and counter', back=url_for('hod_view.doctors')) }}
 
 <div class="pb-card" style="max-width:760px;">
   <div class="pb-card-header">

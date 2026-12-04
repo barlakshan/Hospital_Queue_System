@@ -1,7 +1,7 @@
 import time
 from threading import Lock
 
-from flask import (current_app, flash, jsonify, redirect, render_template,
+from flask import (current_app, flash, jsonify, redirect,
                    request, session, url_for)
 from flask_login import current_user, login_required, login_user
 from werkzeug.security import check_password_hash, generate_password_hash

@@ -1,20 +1,15 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Hospital Locations — Admin Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Hospital Locations</div>
-    <div class="pb-page-sub">Manage hospital locations and queue registration points</div>
-  </div>
-  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Hospital Locations', 'Manage hospital locations and queue registration points', back=url_for('admin_view.dashboard')) }}
 
 <div class="pb-card">
   <div class="pb-card-header">
     <div class="pb-card-title">Locations</div>
     <a href="{{ url_for('manager_view.hospital_qr') }}" class="btn-pb-outline" style="margin-left:auto;">Hospital QR code</a>
-    <a href="/admin/branches/new" class="btn-pb-primary" style="margin-left:8px;">New location</a>
+    <a href="{{ url_for('admin_view.branch_new') }}" class="btn-pb-primary" style="margin-left:8px;">New location</a>
   </div>
   <table class="pb-table">
     <thead>
@@ -34,14 +29,18 @@
         <td>{{ branch.name }}</td>
         <td>{{ branch.city }}</td>
         <td>{{ branch.phone }}</td>
-        <td><span class="badge" style="background:{% if branch.is_active %}#10b981{% else %}#6b7280{% endif %}">{{ "Active" if branch.is_active else "Inactive" }}</span></td>
+        <td><span class="pb-badge {{ 'green' if branch.is_active else 'dark' }}">{{ "Active" if branch.is_active else "Inactive" }}</span></td>
         <td style="text-align:right;">
-          <a href="{{ url_for('display.screen', branch_code=branch.code) }}" target="_blank" class="btn-pb-outline" style="padding:6px 10px;">Live screen</a>
-          <a href="{{ url_for('manager_view.dashboard', branch_id=branch.id) }}" class="btn-pb-outline" style="padding:6px 10px;margin-left:6px;">Operations</a>
-          <a href="/admin/branches/{{ branch.id }}/edit" class="btn-pb-outline" style="padding:6px 10px;margin-left:6px;">Edit</a>
+          {% if branch.is_active %}{# An inactive location's screen is a 404. #}
+          <a href="{{ url_for('display.screen', branch_code=branch.code) }}" target="_blank" rel="noopener" class="btn-pb-outline btn-pb-sm">Live screen</a>
+          {% endif %}
+          <a href="{{ url_for('manager_view.dashboard', branch_id=branch.id) }}" class="btn-pb-outline btn-pb-sm">Operations</a>
+          <a href="{{ url_for('admin_view.branch_edit', branch_id=branch.id) }}" class="btn-pb-outline btn-pb-sm">Edit</a>
           {% if branch.is_active %}
-          <form action="/admin/branches/{{ branch.id }}/deactivate" method="POST" style="display:inline;">
-            <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Deactivate</button>
+          <form action="{{ url_for('admin_view.branch_deactivate', branch_id=branch.id) }}" method="POST" class="d-inline"
+                data-confirm="Deactivate {{ branch.name }}?" data-confirm-title="Deactivate location?"
+                data-confirm-detail="Its display screen and patient form stop working until it is reactivated." data-confirm-button="Deactivate">
+            <button type="submit" class="btn-pb-danger btn-pb-sm">Deactivate</button>
           </form>
           {% endif %}
         </td>

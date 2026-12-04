@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Department Queue — Manager Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Department Queue</div>
-    <div class="pb-page-sub">Waiting patients requiring operations attention for {{ branch.name if branch else 'your location' }}</div>
-  </div>
-  <a href="/manager/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Department Queue', 'Waiting patients requiring operations attention for ' ~ (branch.name if branch else 'your location'), back=url_for('manager_view.dashboard')) }}
 
 <div class="pb-card">
   <div class="pb-card-header">
@@ -46,7 +41,7 @@
     fetch('/api/queue/call-next', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ counter_id: {{ manager_counter_id | tojson }} })
+      body: JSON.stringify({ counter_id: null })
     })
     .then(async r => {
       if (r.status === 204) {
@@ -54,8 +49,15 @@
         return;
       }
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || 'Unable to call next patient');
-      location.reload();
+      // 409: a patient called earlier is still open; the console shows it.
+      if (r.ok || r.status === 409) {
+        if (!r.ok) alert(data.error || 'Finish the patient you are already seeing first.');
+        // The staff console is where the called patient is completed,
+        // referred or marked no-show.
+        location.href = {{ url_for('officer.dashboard') | tojson }};
+        return;
+      }
+      throw new Error(data.error || 'Unable to call next patient');
     })
     .catch(error => alert(error.message));
   }

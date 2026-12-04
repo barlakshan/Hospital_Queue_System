@@ -1,17 +1,17 @@
+"""Staff console pages: dashboard, waiting queue and today's history."""
 from flask import render_template
-from flask_login import login_required, current_user
-from app.views import officer_bp
+from flask_login import current_user, login_required
+
 from app.models import (
     DOCTOR_ROLES, STAFF_ROLES, AppointmentRequest, AppointmentStatus, Counter,
-    PriorityReason, QueueToken, SatisfactionRating, ServiceType, TokenStatus,
+    PriorityReason, QueueToken, ServiceType, TokenStatus,
 )
 from app.services import metrics
 from app.services.notification_service import serving_payload
 from app.services.queue_service import QueueService
 from app.utils.decorators import require_role
 from app.utils.timeutil import local_now, local_today, to_local
-from app.extensions import db
-from sqlalchemy import func
+from app.views import officer_bp
 
 
 @officer_bp.route("/dashboard")
@@ -36,24 +36,12 @@ def dashboard():
 
     summary = metrics.officer_summary(current_user, today)
 
-    waiting = QueueToken.query.filter_by(
-        branch_id=branch_id, status=TokenStatus.WAITING, queue_date=today,
-    ).filter(QueueToken.service_type_id.in_(service_ids)).count()
+    waiting_tokens = QueueService.waiting_for(current_user)
+    waiting = len(waiting_tokens)
+    priority_waiting = sum(1 for token in waiting_tokens if token.is_priority)
 
-    priority_waiting = QueueToken.query.filter_by(
-        branch_id=branch_id, status=TokenStatus.WAITING,
-        queue_date=today, is_priority=True,
-    ).filter(QueueToken.service_type_id.in_(service_ids)).count()
-
-    avg_rating_v = db.session.query(func.avg(SatisfactionRating.rating)).join(QueueToken).filter(
-        QueueToken.branch_id == branch_id,
-        QueueToken.served_by == current_user.id,
-        QueueToken.queue_date == today,
-    ).scalar()
-    rating_count = (db.session.query(func.count(SatisfactionRating.id))
-                    .join(QueueToken)
-                    .filter(QueueToken.served_by == current_user.id, QueueToken.queue_date == today)
-                    .scalar()) or 0
+    avg_rating, rating_count = metrics.rating_stats(
+        today, branch_id=branch_id, served_by=current_user.id)
 
     # Hourly chart — last 8 hours, in the hospital's local time.
     current_hour  = local_now().hour
@@ -109,7 +97,7 @@ def dashboard():
     stats = {
         **summary,
         "waiting": waiting, "priority_waiting": priority_waiting,
-        "avg_rating": round(float(avg_rating_v), 1) if avg_rating_v is not None else None,
+        "avg_rating": avg_rating,
         "rating_count": rating_count,
     }
     return render_template("officer/dashboard.html",
@@ -131,15 +119,7 @@ def dashboard():
 @login_required
 @require_role(*STAFF_ROLES)
 def queue():
-    service_ids = [s.id for s in ServiceType.query.filter(
-        ServiceType.code.in_(current_user.allowed_service_codes)).all()]
-    tokens = (QueueToken.query
-              .filter_by(branch_id=current_user.branch_id,
-                         status=TokenStatus.WAITING,
-                         queue_date=local_today())
-              .filter(QueueToken.service_type_id.in_(service_ids))
-              .order_by(QueueToken.is_priority.desc(), QueueToken.id.asc())
-              .all())
+    tokens = QueueService.waiting_for(current_user)
 
     return render_template("officer/queue.html",
         branch=current_user.branch,

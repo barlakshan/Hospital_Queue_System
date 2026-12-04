@@ -1,20 +1,17 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
+{% set live_updates = true %}
 {% block title %}Staff Dashboard — Melsta Hospitals{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Staff Dashboard</div>
-    <div class="pb-page-sub">Counter {{ counter.label }} &nbsp;·&nbsp; {{ branch.name if branch else 'All locations' }}</div>
-  </div>
-  <div style="display:flex;gap:8px;">
-    <button class="btn-pb-primary" id="btn-call-next">
-      <i class="ti ti-phone-call"></i> Call next
-    </button>
-    <span class="pb-badge green" id="connection-status">
-      <span class="pb-online-dot"></span> Online
-    </span>
-  </div>
+{% call ui.page_header('Staff Dashboard', 'Counter ' ~ counter.label ~ ' · ' ~ (branch.name if branch else 'All locations')) %}
+  <button class="btn-pb-primary" id="btn-call-next">
+  <i class="ti ti-phone-call"></i> Call next
+  </button>
+  <span class="pb-badge green" id="connection-status">
+  <span class="pb-online-dot"></span> Online
+  </span>
+{% endcall %}
 </div>
 
 {% if appointment_services %}
@@ -149,11 +146,6 @@
   </div>
 </div>
 
-<style>
-  .pb-dialog { border:0.5px solid #d1d2d5; border-radius:12px; padding:20px; width:min(420px, 92vw); }
-  .pb-dialog::backdrop { background:rgba(0,0,0,.4); }
-  .pb-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
-</style>
 
 <dialog class="pb-dialog" id="priority-dialog" aria-labelledby="priority-title">
   <form id="priority-form">

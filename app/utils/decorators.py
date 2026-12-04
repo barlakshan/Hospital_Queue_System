@@ -1,7 +1,6 @@
 from functools import wraps
 from flask import abort, request, jsonify
 from flask_login import current_user
-from app.models import UserRole
 
 
 def require_role(*roles):

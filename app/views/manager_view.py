@@ -1,9 +1,10 @@
 from flask import abort, render_template, request, redirect, session, url_for, flash
 from flask_login import login_required, current_user
 from app.views import manager_view_bp
-from app.models import (QueueToken, TokenStatus, User, UserRole,
-                        ServiceType, SatisfactionRating, Branch, Customer)
+from app.models import (Branch, Customer, QueueToken, SatisfactionRating, TokenStatus,
+                        User, UserRole)
 from app.services import metrics, reviews as review_service, user_service
+from app.services.patients import latest_visit_notes
 from app.services.audit_service import AuditService
 from app.services.user_service import UserInputError
 from app.utils.decorators import audit_action, require_role
@@ -37,6 +38,19 @@ def _choose_branch():
     return redirect(url_for("admin_view.branches"))
 
 
+# Chart slice colours, reused in order. The chart and its legend both read
+# the colour from the same row, so they always match.
+_SERVICE_PALETTE = ("#c80000", "#99c630", "#FFCB47", "#4c4e54", "#087f8c",
+                    "#21a5a8", "#d1d2d5", "#8e44ad")
+
+
+def _with_colours(rows):
+    """(name, code, count) rows as dicts, each with its chart colour."""
+    return [{"name": name, "code": code, "count": count,
+             "colour": _SERVICE_PALETTE[index % len(_SERVICE_PALETTE)]}
+            for index, (name, code, count) in enumerate(rows)]
+
+
 @manager_view_bp.route("/dashboard")
 @login_required
 @require_role(UserRole.BRANCH_MANAGER, UserRole.ADMIN)
@@ -47,23 +61,12 @@ def dashboard():
     today     = local_today()
     branch_id = branch.id
 
-    total     = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today).count()
-    completed = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                           status=TokenStatus.COMPLETED).count()
-    waiting   = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                           status=TokenStatus.WAITING).count()
-    avg_r_v   = db.session.query(func.avg(SatisfactionRating.rating)).join(QueueToken).filter(
-        QueueToken.branch_id == branch_id, QueueToken.queue_date == today).scalar()
-    r_count   = (db.session.query(func.count(SatisfactionRating.id)).join(QueueToken).filter(
-        QueueToken.branch_id == branch_id, QueueToken.queue_date == today).scalar()) or 0
+    totals = metrics.day_totals(branch_id, today)
+    avg_rating, rating_count = metrics.rating_stats(today, branch_id=branch_id)
 
     priority_tokens = (QueueToken.query
                        .filter_by(branch_id=branch_id, queue_date=today, is_priority=True)
                        .order_by(QueueToken.issued_at.desc()).limit(20).all())
-
-    waiting_tokens = (QueueToken.query
-                      .filter_by(branch_id=branch_id, queue_date=today, status=TokenStatus.WAITING)
-                      .order_by(QueueToken.is_priority.desc(), QueueToken.id.asc()).all())
 
     officers_raw = (db.session.query(User,
                         func.count(QueueToken.id).label("served"),
@@ -82,35 +85,21 @@ def dashboard():
                  "is_active": metrics.is_recently_active(u)}
                 for u, s, r, n in officers_raw]
 
-    svc_rows = (db.session.query(ServiceType.name, ServiceType.code,
-                                 func.count(QueueToken.id))
-                .join(QueueToken, QueueToken.service_type_id == ServiceType.id)
-                .filter(QueueToken.branch_id == branch_id, QueueToken.queue_date == today)
-                .group_by(ServiceType.id).all())
-
-    colour_map = {"G": "#087f8c", "S": "#21a5a8", "L": "#99c630",
-                  "R": "#FFCB47", "P": "#4c4e54", "B": "#d1d2d5"}
-    service_stats = [{"name": n, "code": c, "count": cnt,
-                      "colour": colour_map.get(c, "#888")}
-                     for n, c, cnt in svc_rows]
+    service_stats = _with_colours(metrics.service_breakdown(branch_id, today))
 
     return render_template("manager/dashboard.html",
         branch=branch, today=today,
         stats={
-            "total": total, "completed": completed, "waiting": waiting,
-            "completion_pct": round(completed / total * 100) if total else 0,
+            **totals,
             "avg_wait": metrics.avg_wait_minutes(branch_id, today),
-            "avg_rating": round(float(avg_r_v), 1) if avg_r_v is not None else None,
-            "rating_count": r_count,
+            "avg_rating": avg_rating,
+            "rating_count": rating_count,
             "delta_pct": metrics.branch_day_comparison(branch_id, today),
         },
-        priority_tokens=priority_tokens, waiting_tokens=waiting_tokens,
+        priority_tokens=priority_tokens,
         officers=officers, service_stats=service_stats,
         review_summary=review_service.summary(branch_id),
         recent_reviews=review_service.listing(branch_id, comments_only=True).limit(5).all(),
-        service_labels=[s["name"] for s in service_stats],
-        service_counts=[s["count"] for s in service_stats],
-        manager_counter_id=None,
     )
 
 
@@ -240,62 +229,17 @@ def analytics():
     today     = local_today()
     branch_id = branch.id
 
-    total       = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today).count()
-    completed   = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                             status=TokenStatus.COMPLETED).count()
-    waiting     = QueueToken.query.filter_by(branch_id=branch_id, queue_date=today,
-                                             status=TokenStatus.WAITING).count()
-    avg_rating  = db.session.query(func.avg(SatisfactionRating.rating)).join(QueueToken).filter(
-        QueueToken.branch_id == branch_id, QueueToken.queue_date == today).scalar()
-
-    service_rows = (db.session.query(ServiceType.name, ServiceType.code,
-                                     func.count(QueueToken.id))
-                    .join(QueueToken, QueueToken.service_type_id == ServiceType.id)
-                    .filter(QueueToken.branch_id == branch_id, QueueToken.queue_date == today)
-                    .group_by(ServiceType.id).all())
-
-    daily_counts = []
-    for days_ago in range(6, -1, -1):
-        day = today - timedelta(days=days_ago)
-        daily_counts.append({
-            "label": day.strftime("%a"),
-            "count": QueueToken.query.filter_by(branch_id=branch_id, queue_date=day).count(),
-        })
+    totals = metrics.day_totals(branch_id, today)
+    avg_rating, _ = metrics.rating_stats(today, branch_id=branch_id)
+    daily = metrics.daily_counts(branch_id, today, days=7)
 
     return render_template("manager/analytics.html",
         branch=branch,
-        stats={
-            "total": total,
-            "completed": completed,
-            "waiting": waiting,
-            "avg_rating": round(float(avg_rating or 0), 1),
-            "completion_pct": round(completed / total * 100) if total else 0,
-        },
-        service_stats=[{"name": n, "code": c, "count": cnt} for n, c, cnt in service_rows],
-        priority_waiting=QueueToken.query.filter_by(
-            branch_id=branch_id,
-            queue_date=today,
-            status=TokenStatus.WAITING,
-            is_priority=True,
-        ).count(),
-        daily_counts=daily_counts,
+        stats={**totals, "avg_rating": avg_rating or 0},
+        service_stats=_with_colours(metrics.service_breakdown(branch_id, today)),
+        priority_waiting=totals["priority_waiting"],
+        daily_counts=[{"label": day.strftime("%a"), "count": count} for day, count in daily],
     )
-
-
-def latest_visit_notes(customer_ids, branch_id=None):
-    """{customer_id: most recent per-visit condition summary}."""
-    if not customer_ids:
-        return {}
-    query = (QueueToken.query
-             .filter(QueueToken.customer_id.in_(customer_ids),
-                     QueueToken.condition_summary.isnot(None))
-             .order_by(QueueToken.completed_at.desc(), QueueToken.id.desc()))
-    if branch_id is not None:
-        query = query.filter(QueueToken.branch_id == branch_id)
-    notes = {}
-    for token in query:
-        notes.setdefault(token.customer_id, token)
-    return notes
 
 
 @manager_view_bp.route("/customers")
@@ -328,12 +272,17 @@ def customers():
 
 @manager_view_bp.route("/customers/<int:customer_id>/summary", methods=["POST"])
 @login_required
-@require_role(UserRole.BRANCH_MANAGER)
+@require_role(UserRole.BRANCH_MANAGER, UserRole.ADMIN)
 @audit_action("update_customer_summary")
 def update_customer_summary(customer_id):
+    # Admins use this page for the location chosen in their session, the
+    # same one the Patients list shows them.
+    branch = _scoped_branch()
+    if branch is None:
+        return _choose_branch()
     customer = db.get_or_404(Customer, customer_id)
     if not QueueToken.query.filter_by(
-        customer_id=customer.id, branch_id=current_user.branch_id
+        customer_id=customer.id, branch_id=branch.id
     ).first():
         abort(404)
 
@@ -365,7 +314,6 @@ def other_queue():
     return render_template("manager/other_queue.html",
         branch=branch,
         other_tokens=waiting_tokens,
-        manager_counter_id=None,
     )
 
 

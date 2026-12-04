@@ -5,7 +5,7 @@ import time
 import requests
 from flask import current_app
 
-from app.utils.validators import mask_mobile, normalise_mobile
+from app.utils.validators import mask_mobile
 
 logger = logging.getLogger(__name__)
 
@@ -418,6 +418,3 @@ class SmsService:
             to=mobile,
         )
         return {"message_id": msg.sid}
-
-    # Kept as an alias: callers historically used SmsService.normalise_mobile.
-    normalise_mobile = staticmethod(normalise_mobile)

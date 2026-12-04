@@ -105,7 +105,11 @@
     priorityOn = !priorityOn;
     el.querySelector('.pb-toggle-pill').classList.toggle('on', priorityOn);
     document.getElementById('priority-options').style.display = priorityOn ? 'block' : 'none';
-    if (!priorityOn) document.getElementById('priority-reason').value = 'NONE';
+    if (!priorityOn) {
+      // Clear the highlighted choice too, or it reappears as if still selected.
+      document.getElementById('priority-reason').value = 'NONE';
+      document.querySelectorAll('#priority-options .pb-chip').forEach(c => c.classList.remove('active'));
+    }
   }
   function setPriorityReason(reason, el) {
     document.querySelectorAll('#priority-options .pb-chip').forEach(c => c.classList.remove('active'));
@@ -142,6 +146,10 @@
     const data = Object.fromEntries(new FormData(form).entries());
     delete data.request_type;
     if (appointment) delete data.priority_reason;
+    if (!appointment && priorityOn && data.priority_reason === 'NONE') {
+      alert('Choose the kind of priority assistance you need, or switch priority off.');
+      return;
+    }
     data.branch_id = parseInt(data.branch_id);
     data.service_type_id = parseInt(data.service_type_id);
 

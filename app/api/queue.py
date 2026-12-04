@@ -2,9 +2,9 @@ import logging
 
 from flask import current_app, flash, jsonify, redirect, request, url_for
 from flask_login import current_user, login_required
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.api import queue_bp
+from app.api import json_object, queue_bp
 from app.extensions import db
 from app.models import (
     DOCTOR_ROLES, STAFF_ROLES, AppointmentRequest, AppointmentStatus, Branch,
@@ -30,11 +30,6 @@ PRIORITY_CHOICES = "none, emergency, urgent, elderly, pregnant, disabled, or chi
 def handle_token_action_error(error):
     db.session.rollback()
     return jsonify({"error": str(error)}), error.status_code
-
-
-def _json_dict():
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else None
 
 
 def _public_token_or_404(token_ref) -> QueueToken:
@@ -63,7 +58,7 @@ def _service_for_specialty(requested_role):
 # ── public: appointment requests ──────────────────────────────────────────
 @queue_bp.post("/appointments")
 def request_appointment():
-    data = _json_dict()
+    data = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     required = ("branch_id", "full_name", "mobile")
@@ -182,7 +177,7 @@ def _can_handle_appointment(user, appointment):
 def update_appointment_status(request_id):
     """Staff move an appointment request through pending → scheduled/rejected → done."""
     wants_json = request.is_json
-    data = (_json_dict() or {}) if wants_json else request.form
+    data = (json_object() or {}) if wants_json else request.form
     new_status = str(data.get("status") or "").lower()
 
     def reply(message, code):
@@ -198,6 +193,10 @@ def update_appointment_status(request_id):
         return reply("Appointment request not found", 404)
     if not _can_handle_appointment(current_user, appointment):
         return reply("You cannot handle this appointment request", 403)
+    # A stale page or a second staff member must not reopen a closed
+    # request or skip a step.
+    if new_status not in AppointmentStatus.NEXT.get(appointment.status, ()):
+        return reply(f"This appointment request is already {appointment.status}", 409)
 
     appointment.status = new_status
     appointment.handled_by = current_user.id
@@ -225,7 +224,7 @@ def branch_info(branch_code):
 
 @queue_bp.post("/register")
 def register():
-    data = _json_dict()
+    data = json_object()
     if data is None:
         return jsonify({"error": "A JSON object is required"}), 400
     required = ["branch_id", "full_name", "mobile", "service_type_id"]
@@ -311,6 +310,7 @@ def token_status(token_ref):
         "branch":         token.branch.name,
         "counter":        token.counter.label if token.counter else None,
         "called_at":      iso_local(token.called_at),
+        "rated":          token.rating is not None,
         "transferred_to": (token.transferred_to.public_ref
                            if token.transferred_to else None),
     })
@@ -318,7 +318,7 @@ def token_status(token_ref):
 
 @queue_bp.post("/token/<string:token_ref>/rate")
 def rate_service(token_ref):
-    data = _json_dict() or {}
+    data = json_object() or {}
 
     try:
         rating_val = int(data.get("rating", 0))
@@ -339,6 +339,10 @@ def rate_service(token_ref):
         db.session.add(SatisfactionRating(token_id=token.id, rating=rating_val, comment=comment))
         db.session.commit()
         return jsonify({"message": "Rating submitted. Thank you!"})
+    except IntegrityError:
+        # A second submission (double tap, second tab) raced the first.
+        db.session.rollback()
+        return jsonify({"error": "Token already rated"}), 409
     except SQLAlchemyError:
         db.session.rollback()
         logger.exception("Rating failed for token %s", token.id)
@@ -351,7 +355,7 @@ def rate_service(token_ref):
 @require_role(*STAFF_ROLES)
 @audit_action("call_next")
 def call_next():
-    data       = _json_dict() or {}
+    data       = json_object() or {}
     counter_id = data.get("counter_id")
 
     if counter_id is not None:
@@ -399,7 +403,7 @@ def start_service(token_id):
 @require_role(*STAFF_ROLES)
 @audit_action("complete_service")
 def complete_service(token_id):
-    payload = _json_dict() or {}
+    payload = json_object() or {}
     condition_summary = payload.get("condition_summary")
     if condition_summary is not None:
         if not isinstance(condition_summary, str):
@@ -425,7 +429,7 @@ def mark_no_show(token_id):
 @require_role(*STAFF_ROLES)
 @audit_action("set_priority")
 def upgrade_priority(token_id):
-    data   = _json_dict() or {}
+    data   = json_object() or {}
     reason = str(data.get("priority_reason") or "").upper()
     try:
         priority_reason = PriorityReason[reason]
@@ -443,7 +447,7 @@ def upgrade_priority(token_id):
 @audit_action("transfer_token")
 def transfer_token(token_id):
     """Refer a patient to another department or service queue."""
-    data = _json_dict() or {}
+    data = json_object() or {}
     try:
         service_type_id = int(data.get("service_type_id"))
     except (ValueError, TypeError, OverflowError):
@@ -478,15 +482,8 @@ def transfer_token(token_id):
 @login_required
 @require_role(*STAFF_ROLES)
 def get_waiting():
-    service_ids = [s.id for s in ServiceType.query.filter(
-        ServiceType.code.in_(current_user.allowed_service_codes)).all()]
-    tokens = (QueueToken.query
-              .filter_by(branch_id=current_user.branch_id,
-                         status=TokenStatus.WAITING,
-                         queue_date=local_today())
-              .filter(QueueToken.service_type_id.in_(service_ids))
-              .order_by(QueueToken.is_priority.desc(), QueueToken.id.asc())
-              .all())
+    tokens = QueueService.waiting_for(current_user)
+    estimates = QueueService.wait_estimates(tokens)
     return jsonify([{
         "id":                 t.id,
         "token_number":       t.token_number,
@@ -498,7 +495,7 @@ def get_waiting():
         "is_priority":        t.is_priority,
         "priority_reason":    t.priority_reason.value,
         "priority_requested": t.priority_requested.value if t.priority_requested else None,
-        "estimated_wait":     QueueService.estimate_wait(t),
+        "estimated_wait":     estimates[t.id],
         "issued_at":          iso_local(t.issued_at),
         "custom_reason":      t.custom_reason,
     } for t in tokens])

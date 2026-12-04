@@ -1,18 +1,13 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Patients — Hospital Administration{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Patient Management</div>
-    <div class="pb-page-sub">Review registered patients and their queue visits</div>
-  </div>
-  <div>
-    <a href="{{ url_for('admin_view.export_customers') }}" class="btn-pb-outline">
-      <i class="ti ti-file-spreadsheet"></i> Export Excel
-    </a>
-    <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-  </div>
+{% call ui.page_header('Patient Management', 'Review registered patients and their queue visits', back=url_for('admin_view.dashboard')) %}
+  <a href="{{ url_for('admin_view.export_customers') }}" class="btn-pb-outline">
+  <i class="ti ti-file-spreadsheet"></i> Export Excel
+  </a>
+{% endcall %}
 </div>
 
 <div class="pb-card">
@@ -20,7 +15,7 @@
     <div class="pb-card-title">Registered Patients</div>
     <form method="get" action="{{ url_for('admin_view.customers') }}" style="display:flex;gap:6px;">
       <input type="search" name="q" value="{{ search }}" class="pb-form-control" placeholder="Search name or mobile" style="max-width:240px;padding:6px 10px;">
-      <button type="submit" class="btn-pb-outline" style="padding:6px 10px;">Search</button>
+      <button type="submit" class="btn-pb-outline btn-pb-sm">Search</button>
     </form>
     <span class="pb-badge">{{ pagination.total }} total</span>
   </div>

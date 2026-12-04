@@ -96,7 +96,7 @@
     </div>
 
     <!-- Progress bar -->
-    <div class="wait-track"><div class="wait-fill" id="wait-fill" style="width:{{ wait_pct }}%;"></div></div>
+    <div class="wait-track"><div class="wait-fill" id="wait-fill" style="width:5%;"></div></div>
     <div class="pos-text" id="pos-text">You are number <strong>{{ position }}</strong> in queue</div>
 
     <!-- Called notification (shown when status = called) -->
@@ -224,12 +224,34 @@
       document.getElementById('ticket-card').style.display = 'none';
       document.getElementById('called-alert').style.display = 'none';
       document.getElementById('rating-section').style.display = 'block';
+      // Already rated (reload, second tab): show the thanks, not the form.
+      if (data.rated) showRatingDone();
       document.getElementById('status-badge').textContent = 'Completed';
       document.getElementById('status-badge').className = 'pb-badge green';
       document.getElementById('pos-text').innerHTML =
         '<span style="color:var(--pb-green);">Service completed — thank you!</span>';
       clearInterval(pollTimer);
     }
+
+    // The ticket left the queue without being completed: it will never be
+    // called, so stop telling the patient to wait.
+    if (status === 'no_show' || status === 'skipped') {
+      document.getElementById('ticket-card').style.display = 'none';
+      document.getElementById('called-alert').style.display = 'none';
+      document.getElementById('wait-fill').style.width = '0%';
+      document.getElementById('status-badge').textContent = 'Closed';
+      document.getElementById('status-badge').className = 'pb-badge dark';
+      document.getElementById('pos-text').textContent =
+        'This ticket is no longer in the queue. Please ask at the reception desk.';
+      clearInterval(pollTimer);
+    }
+  }
+
+  function showRatingDone() {
+    document.getElementById('stars').style.display = 'none';
+    document.getElementById('submit-rating').style.display = 'none';
+    document.getElementById('rating-comment').style.display = 'none';
+    document.getElementById('rating-done').style.display = 'block';
   }
 
   async function submitRating() {
@@ -246,10 +268,7 @@
         alert(data.error || 'Could not submit rating — please try again.');
         return;
       }
-      document.getElementById('submit-rating').style.display = 'none';
-      document.getElementById('rating-done').style.display = 'block';
-      document.getElementById('rating-comment').style.display = 'none';
-      document.querySelectorAll('.star').forEach(s => s.style.cursor = 'default');
+      showRatingDone();
     } catch { alert('Could not submit rating — please try again.'); }
   }
 

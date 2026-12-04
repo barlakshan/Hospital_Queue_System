@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Waiting-Area Displays — Melsta Hospitals{% endblock %}
 
 {% block head %}
@@ -25,13 +26,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title"><i class="ti ti-device-tv" style="color:var(--pb-red);margin-right:8px"></i>Waiting-Area Displays</div>
-    <div class="pb-page-sub">Open each location's queue screen on its waiting-room TV. Counts are as of page load.</div>
-  </div>
-  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Waiting-Area Displays', "Open each location's queue screen on its waiting-room TV. Counts are as of page load.", back=url_for('admin_view.dashboard')) }}
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <span class="pb-badge green">{{ live_count }} available</span>
@@ -75,13 +70,13 @@
       </a>
       {% else %}
       <p class="wd-meta" style="margin:14px 0;">The screen is unavailable while this location is inactive.</p>
-      <a href="/admin/branches/{{ branch.id }}/edit" class="btn-pb-outline wd-open">Edit location</a>
+      <a href="{{ url_for('admin_view.branch_edit', branch_id=branch.id) }}" class="btn-pb-outline wd-open">Edit location</a>
       {% endif %}
     </div>
   </section>
   {% else %}
   <div class="pb-card">
-    <div class="pb-card-body text-muted">No hospital locations yet. <a href="/admin/branches/new">Add a location</a> to get a display screen.</div>
+    <div class="pb-card-body text-muted">No hospital locations yet. <a href="{{ url_for('admin_view.branch_new') }}">Add a location</a> to get a display screen.</div>
   </div>
   {% endfor %}
 </div>

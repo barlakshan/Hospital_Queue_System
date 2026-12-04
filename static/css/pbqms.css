@@ -503,81 +503,6 @@ img { max-width: 100%; }
 .pb-alert.red   { background: var(--pb-red-light);   border: 0.5px solid var(--pb-red-border);   color: var(--pb-red); }
 .pb-alert.yellow{ background: var(--pb-yellow-light);border: 0.5px solid var(--pb-yellow-border); color: #6b5800; }
 
-/* ── 15. Display screen ── */
-.pb-display-screen {
-  background: #0d0d0d;
-  min-height: 100vh;
-  padding: 20px 24px;
-  font-family: var(--font-base);
-}
-.pb-display-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
-  border-bottom: 0.5px solid rgba(255,255,255,.08);
-}
-.pb-display-logo { font-size: 14px; font-weight: 700; color: var(--pb-red); letter-spacing: 2px; }
-.pb-display-time { font-size: 12px; color: rgba(255,255,255,.35); }
-.pb-display-serving-card {
-  background: rgba(200,0,0,.1);
-  border: 0.5px solid rgba(200,0,0,.4);
-  border-radius: var(--radius-xl);
-  padding: 24px;
-  text-align: center;
-}
-.pb-display-token { font-size: 80px; font-weight: 700; color: var(--pb-red); letter-spacing: 8px; line-height: 1; }
-.pb-display-name  { font-size: 18px; color: rgba(255,255,255,.75); margin-top: 8px; }
-.pb-display-counter { font-size: 28px; font-weight: 600; color: #fff; margin-top: 6px; }
-.pb-display-priority {
-  display: inline-block;
-  background: var(--pb-yellow);
-  color: #6b5800;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 12px;
-  margin-top: 8px;
-}
-.pb-display-ticker-bar {
-  background: #0a0a0a;
-  border-radius: var(--radius-sm);
-  padding: 8px 14px;
-  overflow: hidden;
-  margin-top: 16px;
-}
-.pb-display-ticker {
-  font-size: 13px;
-  color: var(--pb-red);
-  white-space: nowrap;
-  animation: pb-scroll 16s linear infinite;
-}
-@keyframes pb-scroll {
-  0%   { transform: translateX(100%); }
-  100% { transform: translateX(-100%); }
-}
-
-/* ── 16. Satisfaction stars ── */
-.pb-stars { display: flex; gap: 8px; }
-.pb-star { font-size: 28px; color: var(--pb-dark-mid); cursor: pointer; transition: color .12s, transform .12s; }
-.pb-star:hover, .pb-star.lit { color: var(--pb-yellow); }
-.pb-star:hover { transform: scale(1.15); }
-
-/* ── 17. Progress / wait bar ── */
-.pb-wait-bar-track {
-  background: var(--pb-dark-mid);
-  border-radius: var(--radius-pill);
-  height: 6px;
-  overflow: hidden;
-}
-.pb-wait-bar-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--pb-green);
-  transition: width .4s ease;
-}
-
 /* ── 18. Responsive ── */
 @media (max-width: 768px) {
   .pb-sidebar { display: none; }
@@ -596,19 +521,76 @@ img { max-width: 100%; }
 }
 .pb-queue-item.just-added { animation: pb-flash-green .6s ease; }
 
-/* ── 20. Bootstrap 5 overrides ── */
-.btn-danger   { background-color: var(--pb-red) !important; border-color: var(--pb-red) !important; }
-.btn-success  { background-color: var(--pb-green) !important; border-color: var(--pb-green) !important; color: #fff !important; }
-.btn-warning  { background-color: var(--pb-yellow) !important; border-color: var(--pb-yellow) !important; color: #6b5800 !important; }
-.text-danger  { color: var(--pb-red) !important; }
-.text-success { color: #3d6e00 !important; }
-.text-warning { color: #6b5800 !important; }
-.badge.bg-danger  { background-color: var(--pb-red) !important; }
-.badge.bg-success { background-color: var(--pb-green) !important; }
-.badge.bg-warning { background-color: var(--pb-yellow) !important; color: #6b5800 !important; }
-.nav-pills .nav-link.active { background-color: var(--pb-red) !important; }
+/* ── 20. Bootstrap 5 overrides (only the classes templates use) ── */
 .form-check-input:checked { background-color: var(--pb-red); border-color: var(--pb-red); }
-.form-control:focus, .form-select:focus {
-  border-color: var(--pb-red);
-  box-shadow: 0 0 0 3px rgba(200,0,0,.12);
+
+/* ── 21. Layout helpers ── */
+.pb-page-title { margin: 0; }
+.pb-page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pb-page-header { gap: 12px; flex-wrap: wrap; }
+.pb-sidebar-divider { margin-top: 12px; }
+.pb-sidebar-button {
+  background: none; border: 0; width: 100%; text-align: left; cursor: pointer;
 }
+/* Wide tables scroll inside their card instead of stretching the page. */
+.pb-card { overflow-x: auto; }
+.pb-alert.dark { background: var(--pb-dark-light); border: 0.5px solid var(--pb-dark-mid); color: var(--pb-dark); }
+.pb-navbar-sub-label { font-size: 9px; color: rgba(255,255,255,.6); }
+.pb-navbar-role { font-size: 9px; opacity: .6; }
+
+/* Keyboard users can always see where focus is. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--pb-red);
+  outline-offset: 2px;
+}
+
+/* ── 22. Dialogs (shared confirmation + staff console dialogs) ── */
+.pb-dialog {
+  border: 0.5px solid var(--pb-dark-mid);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  width: min(420px, 92vw);
+  box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+.pb-dialog::backdrop { background: rgba(0,0,0,.4); }
+.pb-dialog-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.pb-dialog-title i { color: var(--pb-red); margin-right: 6px; }
+.pb-dialog-text { font-size: 13px; margin-bottom: 6px; }
+.pb-dialog-detail { font-size: 12px; color: #888; }
+.pb-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* ── 23. Mobile navigation ── */
+.pb-nav-toggle {
+  display: none;
+  background: rgba(255,255,255,.15);
+  border: 0;
+  color: #fff;
+  border-radius: var(--radius-md);
+  width: 36px; height: 36px;
+  margin-right: 10px;
+  font-size: 20px;
+  cursor: pointer;
+}
+@media (max-width: 768px) {
+  .pb-nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .pb-navbar-chip, .pb-navbar-user > div:last-child { display: none; }
+  /* The sidebar slides in over the page instead of disappearing. */
+  .pb-sidebar {
+    display: block;
+    z-index: 1040;
+    transform: translateX(-100%);
+    transition: transform .2s ease;
+    box-shadow: var(--shadow-lg);
+  }
+  body.pb-nav-open .pb-sidebar { transform: none; }
+  body.pb-nav-open::after {
+    content: ""; position: fixed; inset: 52px 0 0 0; background: rgba(0,0,0,.3); z-index: 1030;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-sidebar, .pb-queue-item.just-added { transition: none; animation: none; }
+}
+
+/* ── 24. Compact buttons for table rows ── */
+.btn-pb-sm { padding: 6px 10px; }
+td .btn-pb-sm + .btn-pb-sm, td .btn-pb-sm + form, td form + form { margin-left: 6px; }

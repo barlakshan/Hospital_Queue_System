@@ -1,6 +1,6 @@
 from flask import render_template, redirect, url_for
 from app.views import customer_bp
-from app.models import Branch, ServiceType, QueueToken
+from app.models import Branch, ServiceType, QueueToken, TokenStatus
 from app.services.queue_service import QueueService
 
 
@@ -40,7 +40,9 @@ def token_page(token_ref):
         while token.transferred_to:
             token = token.transferred_to
         return redirect(url_for("customer.token_page", token_ref=token.public_ref))
-    position  = QueueService.get_position(token)
+    # Only a waiting ticket has a place in the queue.
+    position  = (QueueService.get_position(token)
+                 if token.status == TokenStatus.WAITING else 0)
     mobile    = token.customer.mobile
     # Reveal only the last two digits of the mobile number.
     masked    = "•" * max(0, len(mobile) - 2) + mobile[-2:]
@@ -59,5 +61,4 @@ def token_page(token_ref):
         priority_reason=token.priority_reason.value.title() if token.is_priority else "",
         priority_requested=(token.priority_requested.value.title()
                             if token.priority_requested and not token.is_priority else ""),
-        wait_pct=5,
     )

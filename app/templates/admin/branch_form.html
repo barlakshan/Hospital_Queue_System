@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}{{ 'Edit' if branch else 'New' }} Location — Admin Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">{{ 'Edit Location' if branch else 'New Location' }}</div>
-    <div class="pb-page-sub">Manage hospital location details and status</div>
-  </div>
-  <a href="/admin/branches" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header(('Edit Location' if branch else 'New Location'), 'Manage hospital location details and status', back=url_for('admin_view.branches')) }}
 
 <div class="pb-card" style="max-width:760px;">
   <div class="pb-card-header">
@@ -45,7 +40,7 @@
       {% endif %}
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button type="submit" class="btn-pb-primary">{{ 'Update branch' if branch else 'Create branch' }}</button>
-        <a href="/admin/branches" class="btn-pb-outline">Cancel</a>
+        <a href="{{ url_for('admin_view.branches') }}" class="btn-pb-outline">Cancel</a>
       </div>
     </form>
   </div>

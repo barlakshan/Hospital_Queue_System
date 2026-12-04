@@ -1,14 +1,9 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Patient Reviews — Operations Dashboard{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">Patient reviews</div>
-    <div class="pb-page-sub">{{ branch.name }} &nbsp;·&nbsp; {{ officer.full_name if officer else 'All staff' }} &nbsp;·&nbsp; {{ periods[period][0] }}</div>
-  </div>
-  <a href="{{ url_for('manager_view.dashboard', branch_id=branch.id) }}" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('Patient reviews', branch.name ~ ' · ' ~ (officer.full_name if officer else 'All staff') ~ ' · ' ~ periods[period][0], back=url_for('manager_view.dashboard', branch_id=branch.id)) }}
 
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
   {% for key, value in periods.items() %}

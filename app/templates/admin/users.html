@@ -1,20 +1,8 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
 {% block title %}Users — Admin Dashboard{% endblock %}
 
 {% block content %}
-{% set role_labels = {
-  'admin': 'Admin',
-  'opd': 'OPD',
-  'pharmacy': 'Pharmacy',
-  'dentist': 'Dentist',
-  'cardiologists': 'Cardiologists',
-  'dermatologists': 'Dermatologists',
-  'branch_manager': 'Department / Operations Manager',
-  'head_of_department': 'Head of Department',
-  'lobby_officer': 'Reception / OPD Staff',
-  'loan_officer': 'Department Staff',
-  'specialist_doctor': 'Specialist Doctor'
-} %}
 {% set role_badge_classes = {
   'admin': 'red',
   'opd': 'green',
@@ -28,19 +16,9 @@
   'loan_officer': 'dark',
   'specialist_doctor': 'dark'
 } %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">User Management</div>
-    <div class="pb-page-sub">Manage system users and permissions</div>
-  </div>
-  <a href="/admin/dashboard" class="btn-pb-outline"><i class="ti ti-arrow-left"></i> Back</a>
-</div>
+{{ ui.page_header('User Management', 'Manage system users and permissions', back=url_for('admin_view.dashboard')) }}
 
-<div class="pb-card">
-  <div class="pb-card-header">
-    <div class="pb-card-title">Active Users</div>
-    <a href="/admin/users/new" class="btn-pb-primary" style="margin-left:auto;">New user</a>
-  </div>
+{% macro user_table(rows, active) %}
   <table class="pb-table">
     <thead>
       <tr>
@@ -54,14 +32,14 @@
       </tr>
     </thead>
     <tbody>
-      {% for user in users %}
+      {% for user in rows %}
       <tr>
         <td><strong>{{ user.employee_id }}</strong></td>
         <td>{{ user.full_name }}</td>
         <td>{{ user.email }}</td>
         <td>
           <span class="pb-badge {{ role_badge_classes.get(user.role.value, 'dark') }}">
-            {{ role_labels.get(user.role.value, user.role.value|replace('_', ' ')|title) }}
+            {{ user.role|role_label }}
           </span>
         </td>
         <td>
@@ -75,14 +53,38 @@
         </td>
         <td>{{ user.branch.name if user.branch else '-' }}</td>
         <td style="text-align:right;">
-          <a href="/admin/users/{{ user.id }}/edit" class="btn-pb-outline" style="padding:6px 10px;">Edit</a>
-          <form action="/admin/users/{{ user.id }}/deactivate" method="POST" style="display:inline;">
-            <button type="submit" class="btn-pb-danger" style="padding:6px 10px;margin-left:6px;">Deactivate</button>
+          {% if active %}
+          <a href="{{ url_for('admin_view.user_edit', user_id=user.id) }}" class="btn-pb-outline btn-pb-sm">Edit</a>
+          <form action="{{ url_for('admin_view.user_deactivate', user_id=user.id) }}" method="POST" class="d-inline"
+                data-confirm="Deactivate {{ user.full_name }}?" data-confirm-title="Deactivate user?"
+                data-confirm-detail="They are signed out at once. You can reactivate the account later." data-confirm-button="Deactivate">
+            <button type="submit" class="btn-pb-danger btn-pb-sm">Deactivate</button>
           </form>
+          {% else %}
+          {# Reactivate by ticking "Active" on the edit form. #}
+          <a href="{{ url_for('admin_view.user_edit', user_id=user.id) }}" class="btn-pb-outline btn-pb-sm">Edit / reactivate</a>
+          {% endif %}
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+{% endmacro %}
+
+<div class="pb-card">
+  <div class="pb-card-header">
+    <div class="pb-card-title">Active Users</div>
+    <a href="{{ url_for('admin_view.user_new') }}" class="btn-pb-primary" style="margin-left:auto;">New user</a>
+  </div>
+  {{ user_table(users, true) }}
 </div>
+
+{% if inactive_users %}
+<div class="pb-card" style="margin-top:16px;">
+  <div class="pb-card-header">
+    <div class="pb-card-title">Deactivated Users</div>
+  </div>
+  {{ user_table(inactive_users, false) }}
+</div>
+{% endif %}
 {% endblock %}

@@ -1,17 +1,14 @@
 {% extends "base.html" %}
+{% import "partials/ui.html" as ui with context %}
+{% set live_updates = true %}
 {% block title %}System Administration — Melsta Hospitals{% endblock %}
 
 {% block content %}
-<div class="pb-page-header">
-  <div>
-    <div class="pb-page-title">System Administration</div>
-    <div class="pb-page-sub">Melsta Hospitals &nbsp;·&nbsp; All Locations</div>
-  </div>
-  <div style="display:flex;gap:8px;">
-    <a href="/admin/branches" class="btn-pb-primary"><i class="ti ti-plus"></i> New location</a>
-    <a href="/admin/users" class="btn-pb-outline"><i class="ti ti-user-plus"></i> New user</a>
-    <a href="{{ url_for('admin_view.export_analytics') }}" class="btn-pb-outline"><i class="ti ti-download"></i> Export analytics</a>
-  </div>
+{% call ui.page_header('System Administration', 'Melsta Hospitals · All Locations') %}
+  <a href="{{ url_for('admin_view.branch_new') }}" class="btn-pb-primary"><i class="ti ti-plus"></i> New location</a>
+  <a href="{{ url_for('admin_view.user_new') }}" class="btn-pb-outline"><i class="ti ti-user-plus"></i> New user</a>
+  <a href="{{ url_for('admin_view.export_analytics') }}" class="btn-pb-outline"><i class="ti ti-download"></i> Export analytics</a>
+{% endcall %}
 </div>
 
 <!-- System stats -->
@@ -48,7 +45,7 @@
   <div class="pb-card">
     <div class="pb-card-header">
       <div class="pb-card-title"><i class="ti ti-building" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Branch overview</div>
-      <a href="/admin/branches" style="font-size:12px;color:var(--pb-red);">View all →</a>
+      <a href="{{ url_for('admin_view.branches') }}" style="font-size:12px;color:var(--pb-red);">View all →</a>
     </div>
     <div class="pb-card-body" style="padding:0;">
       <table class="pb-table">
@@ -79,7 +76,7 @@
   <div class="pb-card">
     <div class="pb-card-header">
       <div class="pb-card-title"><i class="ti ti-users" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Recent users</div>
-      <a href="/admin/users" style="font-size:12px;color:var(--pb-red);">Manage all →</a>
+      <a href="{{ url_for('admin_view.users') }}" style="font-size:12px;color:var(--pb-red);">Manage all →</a>
     </div>
     <div class="pb-card-body" style="padding:0;">
       <table class="pb-table">
@@ -148,7 +145,7 @@
       <div class="pb-card-title"><i class="ti ti-chart-area" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patient demand overview</div>
       <div style="font-size:12px;color:#888;margin-top:4px;">Last 30 days · compare locations and departments separately</div>
     </div>
-    <a href="/admin/analytics" style="font-size:12px;color:var(--pb-red);">Full analytics →</a>
+    <a href="{{ url_for('admin_view.analytics') }}" style="font-size:12px;color:var(--pb-red);">Full analytics →</a>
   </div>
   <div class="pb-card-body" id="admin-demand-charts" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;">
     <div>
@@ -170,7 +167,7 @@
 <div class="pb-card" style="margin-top:16px;">
   <div class="pb-card-header">
     <div class="pb-card-title"><i class="ti ti-shield-check" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Recent audit log</div>
-    <a href="/admin/audit-logs" style="font-size:12px;color:var(--pb-red);">View full log →</a>
+    <a href="{{ url_for('admin_view.audit_logs_view') }}" style="font-size:12px;color:var(--pb-red);">View full log →</a>
   </div>
   <div class="pb-card-body" style="padding:0;">
     <table class="pb-table">
@@ -196,7 +193,7 @@
     <div class="pb-card-title"><i class="ti ti-address-book" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patient register <span style="font-size:12px;font-weight:400;color:#aaa;margin-left:4px;">limited to queue contact details</span></div>
     <div style="display:flex;gap:8px;">
       <a href="{{ url_for('admin_view.export_customers') }}" class="btn-pb-outline" style="font-size:11px;padding:5px 10px;"><i class="ti ti-download"></i> Export Excel</a>
-      <a href="/admin/customers" style="font-size:12px;color:var(--pb-red);">View all →</a>
+      <a href="{{ url_for('admin_view.customers') }}" style="font-size:12px;color:var(--pb-red);">View all →</a>
     </div>
   </div>
   <div class="pb-card-body" style="padding:0;">
