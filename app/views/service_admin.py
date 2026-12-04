@@ -1,4 +1,4 @@
-"""Departments & Services pages, shared by Admins and Heads of Department.
+"""Services and medical specialties pages, shared by Admins and Heads of Department.
 
 Registered on the admin blueprint, so the URLs stay under /admin/services.
 """
@@ -7,29 +7,65 @@ import re
 from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import (
-    OPEN_STATUSES, ROLE_LABELS, SERVICE_ROLES, AppointmentRequest, AuditLog,
-    QueueToken, ServiceType, UserRole,
+    OPEN_STATUSES, ROLE_LABELS, AuditLog, QueueToken, ServiceType, Specialty, User, UserRole,
 )
 from app.utils.decorators import require_role
 from app.utils.timeutil import local_today
 from app.views import admin_view_bp
 
 
-SERVICE_ROLE_LABELS = {
+# Non-doctor roles a service can be assigned to.
+_OTHER_ROLE_LABELS = {
     role.value: ROLE_LABELS[role]
     for role in (
-        *SERVICE_ROLES,
+        UserRole.OPD,
+        UserRole.PHARMACY,
         UserRole.LOBBY_OFFICER,
         UserRole.LOAN_OFFICER,
         UserRole.SPECIALIST_DOCTOR,
     )
 }
 
-# Who may use the Departments & Services pages.
+# Who may use the Services pages.
 _SERVICE_MANAGERS = (UserRole.ADMIN, UserRole.HEAD_OF_DEPARTMENT)
+
+
+def _specialty_labels():
+    """Medical specialties a service can be assigned to."""
+    return {specialty.code: specialty.name
+            for specialty in Specialty.query.order_by(Specialty.id)}
+
+
+def _service_role_labels():
+    return {**_specialty_labels(), **_OTHER_ROLE_LABELS}
+
+
+def _specialty_name(value):
+    name = " ".join(value.split())
+    if not any(character.isalpha() for character in name):
+        raise ValueError("Enter a name for the specialty.")
+    if len(name) > 80:
+        raise ValueError("Specialty name must be 80 characters or fewer.")
+    taken = {label.casefold() for label in ROLE_LABELS.values()}
+    taken.update(label.casefold() for label in _specialty_labels().values())
+    if name.casefold() in taken:
+        raise ValueError("A specialty or staff role with that name already exists.")
+    return name
+
+
+def _specialty_code(name):
+    """A new identifier that clashes with no role name or other specialty."""
+    base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "specialty"
+    taken = {role.value for role in UserRole} | set(_specialty_labels())
+    candidate, number = base[:24], 1
+    while candidate in taken:
+        number += 1
+        candidate = f"{base[:23 - len(str(number))]}_{number}"
+    return candidate
 
 
 def _service_code(name, existing_codes):
@@ -95,13 +131,6 @@ def _validated_service_name(name, exclude_id=None):
     return name
 
 
-def _clean_department(value):
-    department = " ".join(value.split())
-    if len(department) > 80:
-        raise ValueError("Department name must be 80 characters or fewer.")
-    return department or None
-
-
 def _validated_service_updates(service, form):
     name = _validated_service_name(form.get("name", ""), exclude_id=service.id)
 
@@ -126,7 +155,7 @@ def _validated_service_updates(service, form):
     # the form explicitly submits a role list.
     if "allowed_roles" in form:
         allowed_roles = form.getlist("allowed_roles")
-        if any(role not in SERVICE_ROLE_LABELS for role in allowed_roles):
+        if any(role not in _service_role_labels() for role in allowed_roles):
             raise ValueError("Select valid staff roles for this service.")
     else:
         allowed_roles = list(service.allowed_roles or [])
@@ -144,22 +173,24 @@ def services():
     if request.method == "POST":
         try:
             new_name = _validated_service_name(request.form.get("new_name", ""))
-            department = _clean_department(request.form.get("new_department", ""))
+            specialties = list(dict.fromkeys(request.form.getlist("specialties")))
+            if any(role not in _specialty_labels() for role in specialties):
+                raise ValueError("Select valid medical specialties.")
 
             existing_services = ServiceType.query.all()
             new_service = ServiceType(
                 code=_service_code(new_name, {service.code for service in existing_services}),
                 name=new_name,
-                department=department,
                 prefix=_service_prefix(new_name, {service.prefix for service in existing_services}),
                 avg_service_min=10,
-                allowed_roles=[],
+                allowed_roles=specialties,
             )
             db.session.add(new_service)
             db.session.add(AuditLog(
                 user_id=current_user.id,
                 action="add_service",
-                payload={"service_code": new_service.code, "service_name": new_name},
+                payload={"service_code": new_service.code, "service_name": new_name,
+                         "allowed_roles": specialties},
                 ip_address=request.remote_addr,
             ))
             db.session.commit()
@@ -175,8 +206,71 @@ def services():
         "admin/services.html",
         services=services,
         active_service_count=sum(service.is_active for service in services),
-        role_labels=SERVICE_ROLE_LABELS,
+        role_labels=_service_role_labels(),
+        specialty_labels=_specialty_labels(),
+        specialties=Specialty.query.order_by(Specialty.id).all(),
+        doctor_counts=dict(
+            db.session.query(User.specialty_id, func.count(User.id))
+            .filter(User.specialty_id.isnot(None))
+            .group_by(User.specialty_id).all()),
     )
+
+
+@admin_view_bp.post("/specialties")
+@login_required
+@require_role(*_SERVICE_MANAGERS)
+def specialty_add():
+    try:
+        name = _specialty_name(request.form.get("specialty_name", ""))
+        specialty = Specialty(code=_specialty_code(name), name=name)
+        db.session.add(specialty)
+        db.session.add(AuditLog(
+            user_id=current_user.id,
+            action="add_specialty",
+            payload={"specialty_code": specialty.code, "specialty_name": name},
+            ip_address=request.remote_addr,
+        ))
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), "danger")
+    except IntegrityError:
+        db.session.rollback()
+        flash("A specialty with that name already exists.", "danger")
+    else:
+        flash(f"Specialty {name} added. Assign it to the services it handles.",
+              "success")
+    return redirect(url_for("admin_view.services"))
+
+
+@admin_view_bp.post("/specialties/<int:specialty_id>/delete")
+@login_required
+@require_role(*_SERVICE_MANAGERS)
+def specialty_delete(specialty_id):
+    specialty = db.get_or_404(Specialty, specialty_id)
+    # Deactivated accounts count too: they still refer to the specialty.
+    doctors = User.query.filter_by(specialty_id=specialty.id).count()
+    if doctors:
+        flash(f"{doctors} doctor account(s), including deactivated ones, have the "
+              f"{specialty.name} specialty. Change their specialty first.", "danger")
+        return redirect(url_for("admin_view.services"))
+
+    for service in ServiceType.query.all():
+        if specialty.code in (service.allowed_roles or []):
+            # Assign a new list so the JSON column change is detected.
+            service.allowed_roles = [
+                role for role in service.allowed_roles if role != specialty.code]
+    name = specialty.name
+    db.session.add(AuditLog(
+        user_id=current_user.id,
+        action="delete_specialty",
+        payload={"specialty_code": specialty.code, "specialty_name": name},
+        ip_address=request.remote_addr,
+    ))
+    db.session.delete(specialty)
+    db.session.commit()
+    flash(f"Specialty {name} deleted.", "success")
+    return redirect(url_for("admin_view.services"))
 
 
 def _service_or_404(service_id):
@@ -200,15 +294,11 @@ def service_edit(service_id):
         name, prefix, avg_service_min, allowed_roles = _validated_service_updates(
             service, request.form
         )
-        # Keep the current department when the form does not submit one.
-        department = (_clean_department(request.form["department"])
-                      if "department" in request.form else service.department)
     except ValueError as error:
         flash(str(error), "danger")
         return redirect(url_for("admin_view.services"))
 
     service.name = name
-    service.department = department
     service.prefix = prefix
     service.avg_service_min = avg_service_min
     service.allowed_roles = allowed_roles
@@ -218,7 +308,6 @@ def service_edit(service_id):
         payload={
             "service_code": service.code,
             "service_name": service.name,
-            "department": service.department,
             "service_prefix": service.prefix,
             "avg_service_min": service.avg_service_min,
             "allowed_roles": service.allowed_roles,
@@ -237,12 +326,13 @@ def service_roles(service_id):
     service = _service_or_404(service_id)
     action = request.form.get("action")
     role = request.form.get("role", "")
-    if action not in {"add", "remove"} or role not in SERVICE_ROLE_LABELS:
+    role_labels = _service_role_labels()
+    if action not in {"add", "remove"} or role not in role_labels:
         flash("Select a valid staff role.", "danger")
         return redirect(url_for("admin_view.services"))
 
     current_roles = list(service.allowed_roles or [])
-    role_label = SERVICE_ROLE_LABELS[role]
+    role_label = role_labels[role]
     if action == "add":
         if role in current_roles:
             flash(f"{role_label} can already call {service.name}.", "info")
@@ -319,11 +409,7 @@ def service_delete(service_id):
               "Serve, transfer or mark them before deleting the service.", "danger")
         return redirect(url_for("admin_view.services"))
 
-    linked = bool(
-        service.tokens.count()
-        or service.assigned_users
-        or AppointmentRequest.query.filter_by(service_type_id=service.id).first()
-    )
+    linked = bool(service.tokens.count() or service.assigned_users)
     db.session.add(AuditLog(
         user_id=current_user.id,
         action="delete_service",

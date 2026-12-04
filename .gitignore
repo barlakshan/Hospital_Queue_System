@@ -19,3 +19,5 @@ static/qrcodes/
 
 # Screenshots from failed UAT tests
 uat-artifacts/
+
+docs/

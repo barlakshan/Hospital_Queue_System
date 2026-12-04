@@ -7,8 +7,8 @@ import re
 
 from app.extensions import db
 from app.models import (
-    ASSIGNABLE_ROLES, BRANCH_REQUIRED_ROLES, DOCTOR_ROLES, Branch, ServiceType,
-    User, UserRole, service_is_compatible_with_role,
+    ASSIGNABLE_ROLES, BRANCH_REQUIRED_ROLES, DOCTOR_ROLES, ROLE_LABELS, Branch,
+    ServiceType, Specialty, User, UserRole, service_is_compatible_with_specialty,
 )
 from app.utils.validators import validate_password
 
@@ -43,6 +43,32 @@ def resolve_role(value, allowed=ASSIGNABLE_ROLES) -> UserRole:
     return role
 
 
+def role_choices(allowed=ASSIGNABLE_ROLES):
+    """(value, label) pairs for a role dropdown, one per medical specialty."""
+    choices = []
+    for role in allowed:
+        if role == UserRole.DOCTOR:
+            choices.extend((specialty.code.upper(), specialty.name)
+                           for specialty in Specialty.query.order_by(Specialty.id))
+        else:
+            choices.append((role.name, ROLE_LABELS[role]))
+    return choices
+
+
+def resolve_role_choice(value, allowed=ASSIGNABLE_ROLES):
+    """(role, specialty) for a submitted role name or specialty code."""
+    text = str(value or "").strip()
+    if UserRole.DOCTOR in allowed:
+        specialty = Specialty.query.filter_by(code=text.lower()).first()
+        if specialty:
+            return UserRole.DOCTOR, specialty
+    role = resolve_role(text, allowed)
+    if role == UserRole.DOCTOR:
+        # A doctor is chosen by specialty, never as a bare role.
+        raise UserInputError("Select a valid role.")
+    return role, None
+
+
 def resolve_branch_id(raw, role):
     """Parse an optional branch id; staff roles must belong to a location.
 
@@ -63,7 +89,7 @@ def resolve_branch_id(raw, role):
     return branch_id
 
 
-def resolve_services(service_ids, role):
+def resolve_services(service_ids, role, specialty=None):
     """Active services for the given ids, checked against the role."""
     if not isinstance(service_ids, (list, tuple, set)):
         raise UserInputError("service_ids must be a list.")
@@ -79,7 +105,8 @@ def resolve_services(service_ids, role):
     if role not in _NO_SERVICE_ROLES and not services:
         raise UserInputError("Assign at least one service to this user.")
     if role in DOCTOR_ROLES and any(
-        not service_is_compatible_with_role(role, service) for service in services
+        not (specialty and service_is_compatible_with_specialty(specialty.code, service))
+        for service in services
     ):
         raise UserInputError("Select services configured for this staff role.")
     return services
@@ -105,7 +132,7 @@ def snapshot(user) -> dict:
         "employee_id": user.employee_id,
         "full_name": user.full_name,
         "email": user.email,
-        "role": user.role.value if user.role else None,
+        "role": user.role_key if user.role else None,
         "branch_id": user.branch_id,
         "is_active": bool(user.is_active),
         "services": sorted(service.code for service in user.assigned_services),

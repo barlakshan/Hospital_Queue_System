@@ -7,9 +7,7 @@
   'admin': 'red',
   'opd': 'green',
   'pharmacy': 'yellow',
-  'dentist': 'dark',
-  'cardiologists': 'dark',
-  'dermatologists': 'dark',
+  'doctor': 'dark',
   'branch_manager': 'yellow',
   'head_of_department': 'red',
   'lobby_officer': 'green',
@@ -39,7 +37,7 @@
         <td>{{ user.email }}</td>
         <td>
           <span class="pb-badge {{ role_badge_classes.get(user.role.value, 'dark') }}">
-            {{ user.role|role_label }}
+            {{ user.specialty.name if user.specialty else user.role|role_label }}
           </span>
         </td>
         <td>

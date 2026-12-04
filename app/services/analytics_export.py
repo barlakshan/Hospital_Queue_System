@@ -33,7 +33,7 @@ def build_analytics_workbook(data, generated_at):
         ("Active locations", metrics["active_branches"]),
         ("Active services", metrics["active_services"]),
         ("Top location", metrics["top_branch"] or "No demand yet"),
-        ("Busiest department / service", metrics["top_service"] or "No demand yet"),
+        ("Busiest service", metrics["top_service"] or "No demand yet"),
         # These two explain why a breakdown sheet may not add up to the total.
         ("Visits at inactive locations (not in By location)", total - listed_at_locations),
         ("Visits for inactive services (not in By service)", total - listed_for_services),
@@ -56,7 +56,7 @@ def build_analytics_workbook(data, generated_at):
     _add_chart(by_location, BarChart(), "Visits by location", value_column=3, anchor="F2")
 
     by_service = workbook.create_sheet("By service")
-    _fill(by_service, ("Department / service", "Visits (30 days)", "Share of visits"),
+    _fill(by_service, ("Service", "Visits (30 days)", "Share of visits"),
           [(row["label"], row["tokens"], _share(row["tokens"], total))
            for row in data["service_stats"]],
           widths=(32, 18, 18), filterable=True, percent_column=3)

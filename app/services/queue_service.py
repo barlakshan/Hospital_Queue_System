@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import (
-    ACTIVE_STATUSES, OPEN_STATUSES, Branch, Customer, PriorityReason,
+    ACTIVE_STATUSES, OPEN_STATUSES, Branch, Counter, Customer, PriorityReason,
     QueueToken, ServiceType, TokenStatus, UserRole,
 )
 from app.utils.timeutil import local_today, utcnow
@@ -147,6 +147,28 @@ class QueueService:
 
     # ── waiting estimates ──────────────────────────────────────────────────
     @staticmethod
+    def rooms_for_token(token: QueueToken) -> list:
+        """Counters/rooms a patient should look for.
+
+        The room of the staff member who called the token once there is one;
+        until then, the rooms of the active staff who serve the service at
+        this location (managers and admins cover every service, so are left
+        out).
+        """
+        if token.counter:
+            return [token.counter.label]
+        counters = (Counter.query
+                    .filter(Counter.branch_id == token.branch_id,
+                            Counter.is_active.is_(True),
+                            Counter.user_id.isnot(None))
+                    .order_by(Counter.label).all())
+        code = token.service_type.code
+        return [counter.label for counter in counters
+                if counter.officer and counter.officer.is_active
+                and counter.officer.role not in (UserRole.ADMIN, UserRole.BRANCH_MANAGER)
+                and code in counter.officer.allowed_service_codes]
+
+    @staticmethod
     def get_position(token: QueueToken) -> int:
         """How many people are ahead using priority-first, FIFO ordering."""
         query = (QueueToken.query
@@ -235,7 +257,7 @@ class QueueService:
             raise ValueError("Select an active hospital location")
         service = db.session.get(ServiceType, service_type_id)
         if not service or not service.is_active:
-            raise ValueError("Select an active department or service")
+            raise ValueError("Select an active service")
 
         today = local_today()
         self_declared = current_app.config.get("ALLOW_SELF_DECLARED_PRIORITY", False)
@@ -419,7 +441,7 @@ class QueueService:
     def transfer_token(token_id: int, service_type_id: int, officer_user,
                        priority_reason: PriorityReason = None,
                        note: str = None) -> QueueToken:
-        """Refer a patient to another department's queue at the same location.
+        """Refer a patient to another service's queue at the same location.
 
         The current ticket is closed (completed if the patient had been
         called, otherwise skipped) and a new number is issued in the target
@@ -441,7 +463,7 @@ class QueueService:
 
             service = db.session.get(ServiceType, service_type_id)
             if not service or not service.is_active:
-                raise TokenActionError("Select an active department or service", 400)
+                raise TokenActionError("Select an active service", 400)
             if service.id == token.service_type_id:
                 raise TokenActionError("The patient is already in this queue", 400)
 

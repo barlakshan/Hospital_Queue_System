@@ -2,10 +2,14 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import (AppointmentRequest, Branch, Counter, QueueToken,
-                        SatisfactionRating, ServiceType, TokenStatus, User,
-                        UserRole)
+from app.models import (Branch, Counter, QueueToken,
+                        SatisfactionRating, ServiceType, Specialty, TokenStatus,
+                        User, UserRole, add_default_specialties)
 from app.utils.qr_generator import hospital_qr_payload
+
+
+def _specialty(code):
+    return Specialty.query.filter_by(code=code).one()
 
 
 @pytest.fixture()
@@ -16,6 +20,7 @@ def client():
     with app.app_context():
         db.drop_all()
         db.create_all()
+        add_default_specialties()
         for service in [
             ServiceType(code="G", name="General OPD", prefix="G", avg_service_min=10,
                         allowed_roles=["lobby_officer"]),
@@ -201,7 +206,11 @@ def test_registration_landing_and_hospital_qr_use_working_urls(client):
     assert form.status_code == 200
     page = form.get_data(as_text=True)
     assert f'<option value="{branch_id}" selected>' in page
-    assert 'value="queue" checked' in page
+    # One option only: requesting a doctor appointment joins today's queue.
+    assert "Request a doctor appointment" in page
+    assert 'name="request_type"' not in page
+    assert "/api/queue/register" in page
+    assert "/api/queue/appointments" not in page
 
     with client.application.test_request_context(
         "/", base_url="http://127.0.0.1:5000"
@@ -210,9 +219,10 @@ def test_registration_landing_and_hospital_qr_use_working_urls(client):
         client.application.config["BASE_URL"] = "https://hospital.example/"
         assert hospital_qr_payload() == "https://hospital.example/appointments/"
 
-    # The QR link opens the same form with the appointment option chosen.
+    # The QR link opens the same form.
     qr_page = client.get("/appointments/").get_data(as_text=True)
-    assert 'value="appointment" checked' in qr_page
+    assert 'id="reg-form"' in qr_page
+    assert 'name="request_type"' not in qr_page
 
     # Previously printed per-location links must still open the form.
     lower = client.get("/register/col")
@@ -291,6 +301,8 @@ def test_admin_user_list_displays_all_roles_with_visible_labels(client):
                 full_name=f"User {role.name}",
                 email=f"{role.name.lower()}@example.com",
                 role=role,
+                specialty=(_specialty("dermatologists")
+                           if role == UserRole.DOCTOR else None),
             )
             user.set_password("secret123")
             db.session.add(user)
@@ -308,8 +320,6 @@ def test_admin_user_list_displays_all_roles_with_visible_labels(client):
         ("Admin", "red"),
         ("OPD", "green"),
         ("Pharmacy", "yellow"),
-        ("Dentist", "dark"),
-        ("Cardiologists", "dark"),
         ("Dermatologists", "dark"),
         # Same names as the role picker on the user form (ROLE_LABELS).
         ("Location Manager", "yellow"),
@@ -370,7 +380,7 @@ def test_admin_can_add_named_dentist_for_consultation_queue(client):
     with client.application.app_context():
         doctor = User.query.filter_by(email="asha@example.com").one()
         assert doctor.full_name == "Dr. Asha Silva"
-        assert doctor.role == UserRole.DENTIST
+        assert (doctor.role, doctor.role_key) == (UserRole.DOCTOR, "dentist")
         assert doctor.allowed_service_codes == ["S"]
         counter = Counter(branch_id=branch_id, user_id=doctor.id, label="Consultation 1")
         db.session.add(counter)
@@ -483,113 +493,6 @@ def test_officer_can_view_dashboard_and_queue(client):
     assert history_response.status_code == 200
 
 
-def test_appointment_requests_are_visible_to_admin_and_matching_doctor_role(client):
-    with client.application.app_context():
-        branch = Branch(code="COL", name="Colombo", is_active=True)
-        db.session.add(branch)
-        db.session.flush()
-        accounts = []
-        for employee_id, email, role in (
-            ("ADM100", "appointments-admin@example.com", UserRole.ADMIN),
-            ("DOC100", "dentist@example.com", UserRole.DENTIST),
-            ("DOC101", "dermatologist@example.com", UserRole.DERMATOLOGISTS),
-        ):
-            user = User(
-                employee_id=employee_id,
-                full_name=email.split("@")[0],
-                email=email,
-                role=role,
-                branch_id=branch.id if role != UserRole.ADMIN else None,
-            )
-            user.set_password("secret123")
-            accounts.append(user)
-        db.session.add_all(accounts)
-        db.session.commit()
-        branch_id = branch.id
-        dental = ServiceType(
-            code="DENT", name="Dental", prefix="D",
-            allowed_roles=[UserRole.DENTIST.value],
-        )
-        dermatology = ServiceType(
-            code="DERM", name="Dermatology", prefix="M",
-            allowed_roles=[UserRole.DERMATOLOGISTS.value],
-        )
-        db.session.add_all([dental, dermatology])
-        db.session.commit()
-        dental_service_id = dental.id
-        dermatology_service_id = dermatology.id
-        User.query.filter_by(email="dentist@example.com").one().assigned_services = [dental]
-        User.query.filter_by(email="dermatologist@example.com").one().assigned_services = [dermatology]
-        db.session.add(AppointmentRequest(
-            branch_id=branch_id,
-            full_name="Misrouted service request",
-            mobile="0771234569",
-            service_type_id=dental_service_id,
-            requested_role=UserRole.DERMATOLOGISTS.value,
-        ))
-        db.session.commit()
-
-    invalid_response = client.post(
-        "/api/queue/appointments",
-        json={
-            "branch_id": branch_id,
-            "full_name": "Patient Appointment",
-            "mobile": "0771234567",
-            "requested_role": "pharmacy",
-        },
-    )
-    assert invalid_response.status_code == 400
-
-    response = client.post(
-        "/api/queue/appointments",
-        json={
-            "branch_id": branch_id,
-            "full_name": "Patient Appointment",
-            "mobile": "0771234567",
-            "service_type_id": dental_service_id,
-        },
-    )
-    assert response.status_code == 201
-    assert response.get_json()["status"] == "pending"
-    dermatology_response = client.post(
-        "/api/queue/appointments",
-        json={
-            "branch_id": branch_id,
-            "full_name": "Patient Dermatology",
-            "mobile": "0771234568",
-            "service_type_id": dermatology_service_id,
-        },
-    )
-    assert dermatology_response.status_code == 201
-
-    client.post(
-        "/api/auth/login",
-        json={"email": "appointments-admin@example.com", "password": "secret123"},
-    )
-    admin_dashboard = client.get("/admin/dashboard")
-    assert admin_dashboard.status_code == 200
-    assert b"Patient Appointment" in admin_dashboard.data
-
-    client.post(
-        "/api/auth/login",
-        json={"email": "dentist@example.com", "password": "secret123"},
-    )
-    dentist_dashboard = client.get("/officer/dashboard")
-    assert dentist_dashboard.status_code == 200
-    assert b"Patient Appointment" in dentist_dashboard.data
-    assert b"Patient Dermatology" not in dentist_dashboard.data
-
-    client.post(
-        "/api/auth/login",
-        json={"email": "dermatologist@example.com", "password": "secret123"},
-    )
-    dermatologist_dashboard = client.get("/officer/dashboard")
-    assert dermatologist_dashboard.status_code == 200
-    assert b"Patient Appointment" not in dermatologist_dashboard.data
-    assert b"Patient Dermatology" in dermatologist_dashboard.data
-    assert b"Misrouted service request" not in dermatologist_dashboard.data
-
-
 def test_specialist_dashboard_only_loads_its_role_services(client):
     with client.application.app_context():
         branch = Branch(code="SPC", name="Specialty Clinic", is_active=True)
@@ -597,11 +500,11 @@ def test_specialist_dashboard_only_loads_its_role_services(client):
         db.session.flush()
         cardiology = ServiceType(
             code="CARD", name="Cardiologists", prefix="C",
-            allowed_roles=[UserRole.CARDIOLOGISTS.value],
+            allowed_roles=["cardiologists"],
         )
         dermatology = ServiceType(
             code="DERM", name="Dermatologists", prefix="M",
-            allowed_roles=[UserRole.DERMATOLOGISTS.value],
+            allowed_roles=["dermatologists"],
         )
         admin = User(
             employee_id="ADM300",
@@ -613,14 +516,16 @@ def test_specialist_dashboard_only_loads_its_role_services(client):
             employee_id="DOC300",
             full_name="Dermatology Officer",
             email="dermatology-officer@example.com",
-            role=UserRole.DERMATOLOGISTS,
+            role=UserRole.DOCTOR,
+            specialty=_specialty("dermatologists"),
             branch_id=branch.id,
         )
         cardiologist = User(
             employee_id="DOC301",
             full_name="Cardiology Officer",
             email="cardiology-officer@example.com",
-            role=UserRole.CARDIOLOGISTS,
+            role=UserRole.DOCTOR,
+            specialty=_specialty("cardiologists"),
             branch_id=branch.id,
         )
         admin.set_password("secret123")
@@ -653,18 +558,6 @@ def test_specialist_dashboard_only_loads_its_role_services(client):
             "service_type_id": dermatology_id,
         },
     ).get_json()["token_id"]
-    specialty_appointment = client.post(
-        "/api/queue/appointments",
-        json={
-            "branch_id": branch_id,
-            "full_name": "Dermatology Appointment",
-            "mobile": "0771234572",
-            "requested_role": UserRole.DERMATOLOGISTS.value,
-        },
-    )
-    assert specialty_appointment.status_code == 201
-    assert specialty_appointment.get_json()["service_type_id"] == dermatology_id
-
     invalid_assignment = client.post(
         "/api/auth/login",
         json={"email": "specialty-admin@example.com", "password": "secret123"},
@@ -720,7 +613,8 @@ def test_clean_data_requires_confirmation_and_preserves_admin_accounts(client):
             employee_id="DOC200",
             full_name="Removed Doctor",
             email="removed-doctor@example.com",
-            role=UserRole.DENTIST,
+            role=UserRole.DOCTOR,
+            specialty=_specialty("dentist"),
             branch_id=branch.id,
         )
         admin.set_password("secret123")
@@ -742,7 +636,7 @@ def test_clean_data_requires_confirmation_and_preserves_admin_accounts(client):
 
     with client.application.app_context():
         assert User.query.filter_by(role=UserRole.ADMIN).count() == 1
-        assert User.query.filter_by(role=UserRole.DENTIST).count() == 0
+        assert User.query.filter_by(role=UserRole.DOCTOR).count() == 0
         assert Branch.query.count() == 0
         assert ServiceType.query.count() == 0
 
@@ -1016,8 +910,8 @@ def test_added_services_are_assignable_to_users_and_display_privacy_is_preserved
     ).status_code == 200
     services_page = client.get("/admin/services")
     assert services_page.status_code == 200
-    assert b"Departments &amp; Services" in services_page.data
-    assert b"Staff roles allowed to call this queue" in services_page.data
+    assert b"Medical specialties" in services_page.data
+    assert b"Assigned specialties &amp; staff roles" in services_page.data
     assert b"Average service time (minutes)" in services_page.data
     assert client.post(
         "/admin/services", data={"new_name": "Vaccination"}
@@ -1116,23 +1010,94 @@ def test_manager_cannot_access_admin_routes(client):
     assert admin_branches_response.status_code == 403
 
 
-def test_token_page_shows_department_above_service(client):
+def test_token_page_sends_the_patient_to_the_service(client):
     from app.services.queue_service import QueueService
 
     with client.application.app_context():
         service = ServiceType.query.filter_by(code="G").one()
-        service.department = "Outpatient Care"
-        db.session.commit()
         service_id = service.id
-        branch = Branch(name="Dept Branch", code="DPT01")
+        branch = Branch(name="Service Branch", code="SRV01")
         db.session.add(branch)
         db.session.commit()
         token = QueueService.register_customer(
-            branch.id, "Dept Patient", "0771234999", service_id).token
+            branch.id, "Service Patient", "0771234999", service_id).token
         ref = token.public_ref
 
     page = client.get(f"/register/token/{ref}").get_data(as_text=True)
-    assert 'id="call-department">Outpatient Care<' in page
     assert 'id="call-service">General OPD<' in page
     status = client.get(f"/api/queue/token/{ref}/status").get_json()
-    assert (status["department"], status["service"]) == ("Outpatient Care", "General OPD")
+    assert status["service"] == "General OPD"
+    assert "department" not in status
+
+
+def test_service_is_assigned_to_medical_specialties(client):
+    with client.application.app_context():
+        admin = User(employee_id="ADM900", full_name="Specialty Admin",
+                     email="spec-admin@example.com", role=UserRole.ADMIN)
+        admin.set_password("secret123")
+        db.session.add(admin)
+        db.session.commit()
+    client.post("/api/auth/login",
+                json={"email": "spec-admin@example.com", "password": "secret123"})
+
+    client.post("/admin/services", data={
+        "new_name": "Skin Clinic", "specialties": ["dermatologists"]})
+    client.post("/admin/services", data={
+        "new_name": "Not A Specialty", "specialties": ["pharmacy"]})
+
+    with client.application.app_context():
+        skin = ServiceType.query.filter_by(name="Skin Clinic").one()
+        assert skin.allowed_roles == ["dermatologists"]
+        assert ServiceType.query.filter_by(name="Not A Specialty").first() is None
+        # Only the assigned specialty may call this queue.
+        for code, may_call in (("dermatologists", True), ("dentist", False)):
+            doctor = User(role=UserRole.DOCTOR, specialty=_specialty(code))
+            assert (skin.code in doctor.allowed_service_codes) is may_call
+
+
+def test_ticket_shows_the_counter_or_room(client):
+    from app.models import Counter
+    from app.services.queue_service import QueueService
+
+    with client.application.app_context():
+        branch = Branch(code="RMS", name="Room Branch", is_active=True)
+        db.session.add(branch)
+        db.session.flush()
+        service = ServiceType.query.filter_by(code="G").one()
+        staff = User(employee_id="R1", full_name="Reception", email="r1@example.com",
+                     role=UserRole.LOBBY_OFFICER, branch_id=branch.id)
+        staff.set_password("secret123")
+        manager = User(employee_id="R2", full_name="Manager", email="r2@example.com",
+                       role=UserRole.BRANCH_MANAGER, branch_id=branch.id)
+        manager.set_password("secret123")
+        db.session.add_all([staff, manager])
+        db.session.flush()
+        room = Counter(branch_id=branch.id, label="Room 7", user_id=staff.id)
+        # A manager's counter says nothing about where a patient is seen.
+        db.session.add_all([room, Counter(branch_id=branch.id, label="Office",
+                                          user_id=manager.id)])
+        db.session.commit()
+        token = QueueService.register_customer(
+            branch.id, "Room Patient", "0771234555", service.id).token
+        ref, token_id, room_id = token.public_ref, token.id, room.id
+
+    page = client.get(f"/register/token/{ref}").get_data(as_text=True)
+    assert 'id="ticket-room">Room 7<' in page
+    assert 'id="ticket-room-note">Confirmed when your number is called<' in page
+    assert ">Office<" not in page
+    assert client.get(f"/api/queue/token/{ref}/status").get_json()["rooms"] == ["Room 7"]
+
+    # Once called, the room that called the patient is the answer.
+    with client.application.app_context():
+        other = Counter(branch_id=db.session.get(QueueToken, token_id).branch_id,
+                        label="Room 9")
+        db.session.add(other)
+        db.session.flush()
+        token = db.session.get(QueueToken, token_id)
+        token.counter_id = other.id
+        db.session.commit()
+    page = client.get(f"/register/token/{ref}").get_data(as_text=True)
+    assert 'id="ticket-room">Room 9<' in page
+    assert 'id="ticket-room-note"></div>' in page
+    status = client.get(f"/api/queue/token/{ref}/status").get_json()
+    assert (status["counter"], status["rooms"]) == ("Room 9", ["Room 9"])

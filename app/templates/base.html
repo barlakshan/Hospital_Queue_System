@@ -40,7 +40,7 @@
       <div class="pb-navbar-avatar" aria-hidden="true">{{ current_user.full_name[:2].upper() }}</div>
       <div>
         <div>{{ current_user.full_name }}</div>
-        <div class="pb-navbar-role">{{ current_user.role|role_label }}</div>
+        <div class="pb-navbar-role">{{ current_user.specialty.name if current_user.specialty else current_user.role|role_label }}</div>
       </div>
     </div>
   </div>
@@ -49,21 +49,21 @@
 <aside class="pb-sidebar" id="pb-sidebar" aria-label="Main menu">
   <div class="pb-sidebar-section">Main</div>
 
-  {% if role in ['opd', 'pharmacy', 'dentist', 'cardiologists', 'dermatologists',
-                 'lobby_officer', 'loan_officer', 'specialist_doctor'] %}
+  {% if role in ['opd', 'pharmacy', 'doctor', 'lobby_officer', 'loan_officer',
+                 'specialist_doctor'] %}
     {{ ui.nav_link('officer.dashboard', 'layout-dashboard', 'Staff Dashboard', badge_id='sidebar-waiting-count') }}
-    {{ ui.nav_link('officer.queue', 'list-numbers', 'Department Queue') }}
+    {{ ui.nav_link('officer.queue', 'list-numbers', 'Service Queue') }}
     {{ ui.nav_link('officer.history', 'history', 'History') }}
   {% elif role == 'branch_manager' %}
     {{ ui.nav_link('manager_view.dashboard', 'layout-dashboard', 'Dashboard', also=['manager_view.reviews']) }}
     {{ ui.nav_link('manager_view.analytics', 'chart-bar', 'Analytics') }}
     {{ ui.nav_link('manager_view.officers', 'users', 'Staff') }}
-    {{ ui.nav_link('manager_view.other_queue', 'circle-dots', 'Department Queue') }}
+    {{ ui.nav_link('manager_view.other_queue', 'circle-dots', 'Service Queue') }}
     {{ ui.nav_link('officer.dashboard', 'stethoscope', 'Staff Console') }}
     {{ ui.nav_link('manager_view.customers', 'address-book', 'Patients') }}
   {% elif role == 'head_of_department' %}
     {{ ui.nav_link('hod_view.doctors', 'users', 'Doctors', also=['hod_view.doctor_new', 'hod_view.doctor_edit']) }}
-    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Departments & Services') }}
+    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Services') }}
   {% elif role == 'admin' %}
     {{ ui.nav_link('admin_view.dashboard', 'layout-dashboard', 'Dashboard') }}
     {#- A location's operations pages are reached from Hospital Locations. #}
@@ -72,9 +72,7 @@
                          'manager_view.dashboard', 'manager_view.analytics', 'manager_view.customers',
                          'manager_view.officers', 'manager_view.other_queue', 'manager_view.reviews']) }}
     {{ ui.nav_link('admin_view.users', 'users', 'Users', also=['admin_view.user_new', 'admin_view.user_edit']) }}
-    {{ ui.nav_link('admin_view.dashboard', 'calendar-event', 'Appointment requests',
-                   href=url_for('admin_view.dashboard', _anchor='appointment-requests'), active=false) }}
-    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Departments & Services') }}
+    {{ ui.nav_link('admin_view.services', 'stethoscope', 'Services') }}
     {{ ui.nav_link('admin_view.analytics', 'chart-area', 'Analytics') }}
     {{ ui.nav_link('admin_view.customers', 'address-book', 'Patients') }}
     {{ ui.nav_link('admin_view.audit_logs_view', 'shield-check', 'Audit Logs') }}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "partials/ui.html" as ui with context %}
-{% block title %}Department Analytics — Melsta Hospitals{% endblock %}
+{% block title %}Service Analytics — Melsta Hospitals{% endblock %}
 
 {% block content %}
 {{ ui.page_header('Branch Analytics', 'Performance for ' ~ (branch.name if branch else 'your branch'), back=url_for('manager_view.dashboard')) }}

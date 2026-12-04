@@ -3,7 +3,7 @@ import pytest
 from selenium.webdriver.common.by import By
 
 from app.extensions import db
-from app.models import AppointmentRequest, Branch, ServiceType
+from app.models import Branch, ServiceType
 from uat_helpers import button
 
 pytestmark = pytest.mark.uat
@@ -127,47 +127,6 @@ def test_stf_05_display_screen_shows_the_called_token_without_the_name(open_brow
     assert "Nimal" not in display.driver.page_source
 
 
-def test_stf_06_staff_schedules_an_appointment_request(site, open_browser):
-    def add_request():
-        db.session.add(AppointmentRequest(
-            branch_id=Branch.query.filter_by(code="UAT").one().id,
-            service_type_id=ServiceType.query.filter_by(code="G").one().id,
-            full_name="Sunil Fernando", mobile="+94771234567",
-        ))
-        db.session.commit()
-    site.query(add_request)
-
-    staff = _signed_in_officer(open_browser)
-    staff.see_text("Sunil Fernando")
-    staff.click(button("Schedule"))
-
-    staff.see_text("Appointment request marked scheduled")
-    assert site.query(lambda: AppointmentRequest.query.one().status) == "scheduled"
-
-
-def test_stf_07_new_appointment_requests_appear_without_reload(site, open_browser):
-    admin = open_browser()
-    admin.sign_in("admin@uat.test")
-    admin.see_text("No open appointment requests.")
-    staff = _signed_in_officer(open_browser)
-    staff.see_text("No appointment requests for your assigned services.")
-
-    patient = open_browser(mobile=True)
-    patient.go("/appointments/UAT")
-    patient.fill("#full-name", "Kamala Silva")
-    patient.fill("#mobile", "0777654321")
-    patient.choose("#service-type", "General OPD")
-    patient.click("#submit-btn")
-
-    # Neither dashboard is reloaded.
-    admin.see_text("Kamala Silva", "#appointment-rows")
-    staff.see_text("Kamala Silva", "#appointment-rows")
-
-    # A status change made by staff reaches the admin as well.
-    staff.click(button("Schedule"))
-    admin.see_text("Scheduled", "#appointment-rows")
-
-
 def test_stf_09_officer_refers_a_patient_to_another_service(open_browser):
     patient = open_browser(mobile=True)
     patient.register_patient("Nimal Perera", "0771234567")
@@ -175,7 +134,7 @@ def test_stf_09_officer_refers_a_patient_to_another_service(open_browser):
     staff.click(CALL_NEXT)
     staff.fill("#serving-section textarea", "Needs a blood test")
 
-    staff.click(button("Refer to another department"))
+    staff.click(button("Refer to another service"))
     staff.choose("#transfer-service", "Laboratory")
     staff.click("#transfer-submit")
 
@@ -202,3 +161,22 @@ def test_stf_10_officer_gives_priority_to_a_selected_patient(open_browser):
     staff.see_text("★ emergency", "#queue-list")
     staff.click(CALL_NEXT)
     staff.see_text(second, "#serving-section")
+
+
+def test_stf_11_mark_complete_can_refer_the_patient_in_one_step(open_browser):
+    patient = open_browser(mobile=True)
+    patient.register_patient("Nimal Perera", "0771234567")
+    staff = _signed_in_officer(open_browser)
+    staff.click(CALL_NEXT)
+    staff.click("#btn-start-service")
+    staff.see_text("Consultation started")
+    staff.fill("#serving-section textarea", "Needs a blood test")
+
+    staff.choose("#serving-section select", "Laboratory")
+    staff.see_text("Complete and refer", "#btn-complete")
+    staff.click("#btn-complete")
+
+    staff.see_text("completed and referred to Laboratory")
+    staff.see_text("No patient being seen", "#serving-section")
+    patient.click("#refresh-btn")
+    patient.see_text("L001", "#token-number")

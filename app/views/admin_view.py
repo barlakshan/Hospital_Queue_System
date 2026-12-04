@@ -1,6 +1,6 @@
 """Admin pages: dashboard, locations, users, patients, analytics and audit.
 
-Departments & Services live in service_admin.py on the same blueprint.
+Services and medical specialties live in service_admin.py on the same blueprint.
 """
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -15,8 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import (
-    ASSIGNABLE_ROLES, AppointmentRequest, AppointmentStatus, AuditLog, Branch,
-    Customer, QueueToken, SatisfactionRating, ServiceType, User, UserRole,
+    AuditLog, Branch, Customer, QueueToken, SatisfactionRating, ServiceType, User, UserRole,
 )
 from app.services import metrics, user_service
 from app.services.analytics_export import build_analytics_workbook
@@ -163,14 +162,6 @@ def dashboard():
 
     recent_users    = User.query.filter_by(is_active=True).order_by(User.created_at.desc()).limit(8).all()
     audit_logs      = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(10).all()
-    appointment_requests = (
-        AppointmentRequest.query
-        .filter(AppointmentRequest.status.in_(AppointmentStatus.OPEN))
-        .order_by(AppointmentRequest.created_at.desc())
-        .limit(20)
-        .all()
-    )
-
     customers_raw = (db.session.query(Customer,
                          func.count(QueueToken.id).label("vc"))
                      .outerjoin(QueueToken, QueueToken.customer_id == Customer.id)
@@ -206,7 +197,6 @@ def dashboard():
         },
         top_branches=top_branches, recent_users=recent_users,
         audit_logs=audit_logs, recent_customers=recent_customers,
-        appointment_requests=appointment_requests,
         demand_analytics=demand_analytics,
     )
 
@@ -335,7 +325,7 @@ def users():
 @audit_action("create_user")
 def user_new():
     branches = Branch.query.order_by(Branch.name).all()
-    roles = list(ASSIGNABLE_ROLES)
+    roles = user_service.role_choices()
     services = ServiceType.query.filter_by(is_active=True).order_by(ServiceType.name).all()
 
     def form():
@@ -356,10 +346,10 @@ def user_new():
             user_service.check_profile(employee_id, full_name, email)
             user_service.check_password(password)
             user_service.check_unique(email, employee_id)
-            role = user_service.resolve_role(request.form.get("role"), roles)
+            role, specialty = user_service.resolve_role_choice(request.form.get("role"))
             branch_id = user_service.resolve_branch_id(request.form.get("branch_id"), role)
             selected_services = user_service.resolve_services(
-                request.form.getlist("service_ids"), role)
+                request.form.getlist("service_ids"), role, specialty)
         except UserInputError as error:
             flash(str(error), "danger")
             return form()
@@ -368,6 +358,7 @@ def user_new():
             full_name=full_name,
             email=email,
             role=role,
+            specialty=specialty,
             branch_id=branch_id,
             assigned_services=selected_services,
             must_change_password=bool(request.form.get("must_change_password")),
@@ -394,7 +385,7 @@ def user_new():
 def user_edit(user_id):
     user = db.get_or_404(User, user_id)
     branches = Branch.query.order_by(Branch.name).all()
-    roles = list(ASSIGNABLE_ROLES)
+    roles = user_service.role_choices()
     services = ServiceType.query.filter_by(is_active=True).order_by(ServiceType.name).all()
     if request.method == "POST":
         def _form_error(message):
@@ -418,13 +409,14 @@ def user_edit(user_id):
             user_service.check_unique(email, employee_id, exclude_id=user.id)
             if user.id == current_user.id and not is_active:
                 raise UserInputError("You cannot deactivate your own account.")
-            role = (user_service.resolve_role(request.form.get("role"), roles)
-                    if request.form.get("role") else user.role)
+            role, specialty = (
+                user_service.resolve_role_choice(request.form.get("role"))
+                if request.form.get("role") else (user.role, user.specialty))
             if user.id == current_user.id and role != user.role:
                 raise UserInputError("You cannot change your own role.")
             branch_id = user_service.resolve_branch_id(request.form.get("branch_id"), role)
             selected_services = user_service.resolve_services(
-                request.form.getlist("service_ids"), role)
+                request.form.getlist("service_ids"), role, specialty)
             if password:
                 user_service.check_password(password)
         except UserInputError as error:
@@ -436,6 +428,7 @@ def user_edit(user_id):
         user.branch_id = branch_id
         user.is_active = is_active
         user.role = role
+        user.specialty = specialty
         user.assigned_services = selected_services
         if password:
             user.set_password(password)

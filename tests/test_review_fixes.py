@@ -1,38 +1,8 @@
 """Regression tests for the issues fixed in the December 2026 code review."""
 from app.extensions import db
-from app.models import AppointmentRequest, Customer, QueueToken, ServiceType, User
+from app.models import Customer, QueueToken, ServiceType, User
 
 from tests.test_audit_phase_fixes import app, client, login, register, seed  # noqa: F401
-
-
-def _appointment(client, ids):
-    r = client.post("/api/queue/appointments", json={
-        "branch_id": ids["branch"], "service_type_id": ids["service"],
-        "full_name": "Asha", "mobile": "0771234567"})
-    assert r.status_code == 201
-    return r.get_json()["request_id"]
-
-
-def _set_status(client, request_id, status):
-    return client.post(f"/api/queue/appointments/{request_id}/status",
-                       json={"status": status})
-
-
-def test_appointment_status_follows_its_lifecycle(app, client):
-    ids = seed(app)
-    request_id = _appointment(client, ids)
-    login(client, "opd@x.com")
-
-    # Cannot skip straight to done, or "change" to the same status.
-    assert _set_status(client, request_id, "done").status_code == 409
-    assert _set_status(client, request_id, "pending").status_code == 409
-    assert _set_status(client, request_id, "scheduled").status_code == 200
-    assert _set_status(client, request_id, "done").status_code == 200
-    # A closed request is never reopened (e.g. from a stale page).
-    for status in ("pending", "scheduled", "rejected"):
-        assert _set_status(client, request_id, status).status_code == 409
-    with app.app_context():
-        assert db.session.get(AppointmentRequest, request_id).status == "done"
 
 
 def test_token_status_reports_whether_the_visit_was_rated(app, client):

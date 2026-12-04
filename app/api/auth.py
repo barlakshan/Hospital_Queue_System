@@ -144,7 +144,7 @@ def login():
     if request.is_json:
         return jsonify({
             "user_id":   user.id,
-            "role":      user.role.value,
+            "role":      user.role_key,
             "name":      user.full_name,
             "branch_id": user.branch_id,
             "must_change_password": user.must_change_password,
@@ -163,7 +163,7 @@ def me():
         "id":        current_user.id,
         "name":      current_user.full_name,
         "email":     current_user.email,
-        "role":      current_user.role.value,
+        "role":      current_user.role_key,
         "branch_id": current_user.branch_id,
         "branch":    current_user.branch.name if current_user.branch else None,
         "must_change_password": current_user.must_change_password,

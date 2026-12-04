@@ -93,10 +93,9 @@
               </div>
             </td>
             <td><span class="pb-badge {{ 'red' if u.role.value == 'admin' else 'green' if u.role.value == 'opd' else 'yellow' if u.role.value == 'pharmacy' else 'dark' }}">
-              {{ {
+              {{ u.specialty.name if u.specialty else {
                 'admin': 'Admin', 'opd': 'OPD', 'pharmacy': 'Pharmacy',
-                'dentist': 'Dentist', 'cardiologists': 'Cardiologists',
-                'dermatologists': 'Dermatologists', 'head_of_department': 'Head of Department'
+                'doctor': 'Doctor', 'head_of_department': 'Head of Department'
               }.get(u.role.value, u.role.value.replace('_',' ').title()) }}
             </span></td>
             <td style="color:#888;font-size:12px;">{{ u.branch.name if u.branch else 'All' }}</td>
@@ -109,41 +108,12 @@
   </div>
 </div>
 
-<!-- Appointment requests -->
-<div class="pb-card" id="appointment-requests" style="margin-top:16px;">
-  <div class="pb-card-header">
-    <div class="pb-card-title"><i class="ti ti-calendar-event" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Doctor appointment requests</div>
-  </div>
-  <div class="pb-card-body" style="padding:0;">
-    <table class="pb-table">
-      <thead><tr><th>Patient</th><th>Mobile</th><th>Specialty</th><th>Location</th><th>Requested</th><th>Status</th></tr></thead>
-      <tbody id="appointment-rows">
-        {% for appointment in appointment_requests %}
-        <tr>
-          <td><strong>{{ appointment.full_name }}</strong></td>
-          <td>{{ appointment.mobile }}</td>
-          <td>{{ appointment.service_type.name if appointment.service_type else appointment.requested_role.replace('_', ' ')|title }}</td>
-          <td>{{ appointment.branch.name }}</td>
-          <td>{{ appointment.created_at|localtime('%d %b %Y %H:%M') }}</td>
-          <td>
-            <span class="pb-badge {{ 'green' if appointment.status == 'scheduled' else 'yellow' }}">{{ appointment.status|title }}</span>
-            {% include "partials/appointment_actions.html" %}
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="6" style="text-align:center;color:#888;">No open appointment requests.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
 <!-- Demand analytics -->
 <div class="pb-card" style="margin-top:16px;">
   <div class="pb-card-header">
     <div>
       <div class="pb-card-title"><i class="ti ti-chart-area" style="font-size:15px;margin-right:6px;color:var(--pb-red)"></i>Patient demand overview</div>
-      <div style="font-size:12px;color:#888;margin-top:4px;">Last 30 days · compare locations and departments separately</div>
+      <div style="font-size:12px;color:#888;margin-top:4px;">Last 30 days · compare locations and services separately</div>
     </div>
     <a href="{{ url_for('admin_view.analytics') }}" style="font-size:12px;color:var(--pb-red);">Full analytics →</a>
   </div>
@@ -157,8 +127,8 @@
       <canvas id="location-chart" aria-label="Patient demand by location for the last 30 days"></canvas>
     </div>
     <div>
-      <div style="font-size:12px;font-weight:600;margin-bottom:12px;">Demand by department / service</div>
-      <canvas id="service-chart" aria-label="Patient demand by department or service for the last 30 days"></canvas>
+      <div style="font-size:12px;font-weight:600;margin-bottom:12px;">Demand by service</div>
+      <canvas id="service-chart" aria-label="Patient demand by service for the last 30 days"></canvas>
     </div>
   </div>
 </div>
@@ -228,9 +198,6 @@
       x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } }
     }
   };
-  if (typeof io === 'function') {
-    AppointmentsLive.watch(io({ transports: ['websocket', 'polling'] }));
-  }
   new Chart(document.getElementById('weekly-chart'), {
     type: 'line',
     data: {

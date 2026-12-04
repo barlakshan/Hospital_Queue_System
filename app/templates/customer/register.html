@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Patient Registration — Melsta Hospitals</title>
+  <title>Request a Doctor Appointment — Melsta Hospitals</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
   <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.3.0/dist/tabler-icons.min.css" rel="stylesheet" integrity="sha384-ir0fR0HzKEQ1x1XwqY5+0wIbrIgY45nvWPjIQy7+rjcwW7L0cHDytvEHKS3tIxBZ" crossorigin="anonymous">
   <link href="{{ url_for('static', filename='css/pbqms.css') }}" rel="stylesheet">
@@ -13,9 +13,6 @@
     .reg-header { background: var(--pb-red); border-radius: 12px 12px 0 0; padding: 16px; display: flex; align-items: center; gap: 10px; }
     .reg-logo { width: 36px; height: 36px; border-radius: 8px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: #fff; }
     .reg-body { background: #fff; border-radius: 0 0 12px 12px; border: 0.5px solid #d1d2d5; border-top: none; padding: 20px; }
-    .request-type { border: 0; padding: 0; margin: 0 0 14px; }
-    .request-type label { display: flex; align-items: center; gap: 8px; border: 0.5px solid #d1d2d5; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-bottom: 6px; cursor: pointer; }
-    .request-type input { accent-color: var(--pb-red); }
   </style>
 </head>
 <body>
@@ -24,7 +21,7 @@
     <div class="reg-logo">MH</div>
     <div>
       <div style="font-size:15px;font-weight:600;color:#fff;">Melsta Hospitals</div>
-      <div style="font-size:11px;color:rgba(255,255,255,.7);">Patient Registration &amp; Appointments</div>
+      <div style="font-size:11px;color:rgba(255,255,255,.7);">Request a doctor appointment</div>
     </div>
   </div>
 
@@ -41,12 +38,6 @@
         </select>
       </div>
 
-      <fieldset class="request-type">
-        <legend class="pb-form-label">What do you need? *</legend>
-        <label><input type="radio" name="request_type" value="queue" {% if request_type == 'queue' %}checked{% endif %}> Join today's patient queue</label>
-        <label><input type="radio" name="request_type" value="appointment" {% if request_type == 'appointment' %}checked{% endif %}> Request a doctor appointment</label>
-      </fieldset>
-
       <div class="pb-form-group">
         <label class="pb-form-label"><i class="ti ti-user" style="font-size:14px;margin-right:4px;color:#aaa"></i>Full name *</label>
         <input type="text" id="full-name" name="full_name" class="pb-form-control" placeholder="e.g. Saman Perera" required autocomplete="name">
@@ -58,16 +49,15 @@
       </div>
 
       <div class="pb-form-group">
-        <label class="pb-form-label" for="service-type">Department or service *</label>
+        <label class="pb-form-label" for="service-type">Service *</label>
         <select id="service-type" name="service_type_id" class="pb-form-control" required>
-          <option value="">Select a department or service</option>
+          <option value="">Select a service</option>
           {% for svc in services %}
           <option value="{{ svc.id }}">{{ svc.name }}</option>
           {% endfor %}
         </select>
       </div>
 
-      <div id="queue-only">
       <div class="pb-priority-toggle mb-3" id="priority-switch">
         <div class="pb-priority-toggle-label"><i class="ti ti-accessibility"></i> Do you need priority assistance?</div>
         <div class="pb-toggle-pill" id="priority-toggle"></div>
@@ -86,13 +76,11 @@
         <small class="text-muted d-block mt-2"><strong>If this is a medical emergency, go to the emergency desk or alert any staff member now. Do not wait for a queue token.</strong> Priority requests are confirmed by staff before they change your place in the queue.</small>
       </div>
 
-      </div>
-
-      <button type="submit" class="btn-pb-primary w-100" id="submit-btn" style="width:100%;padding:12px;font-size:14px;"></button>
-      <div id="request-message" role="status" style="margin-top:12px;font-size:13px;"></div>
+      <button type="submit" class="btn-pb-primary w-100" id="submit-btn" style="width:100%;padding:12px;font-size:14px;"><i class="ti ti-calendar-event"></i> Request a doctor appointment</button>
+      <div class="text-muted" style="margin-top:8px;font-size:12px;text-align:center;">You will join today's queue and receive a token number.</div>
     </form>
     {% else %}
-    <p>Online registration is currently unavailable. Please contact the hospital directly.</p>
+    <p>Online appointment requests are currently unavailable. Please contact the hospital directly.</p>
     {% endif %}
   </div>
 </div>
@@ -124,29 +112,13 @@
 
   const form = document.getElementById('reg-form');
   const button = document.getElementById('submit-btn');
-  const message = document.getElementById('request-message');
-  const isAppointment = () => form.elements.request_type.value === 'appointment';
-
-  // Priority applies to today's queue only.
-  function showRequestType() {
-    document.getElementById('queue-only').style.display = isAppointment() ? 'none' : '';
-    button.innerHTML = isAppointment()
-      ? '<i class="ti ti-calendar-event"></i> Send appointment request'
-      : '<i class="ti ti-ticket"></i> Get my patient token';
-    message.textContent = '';
-  }
-  form.querySelectorAll('input[name=request_type]').forEach(radio =>
-    radio.addEventListener('change', showRequestType));
-  showRequestType();
+  const buttonLabel = button.innerHTML;
 
   // Form submission
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const appointment = isAppointment();
     const data = Object.fromEntries(new FormData(form).entries());
-    delete data.request_type;
-    if (appointment) delete data.priority_reason;
-    if (!appointment && priorityOn && data.priority_reason === 'NONE') {
+    if (priorityOn && data.priority_reason === 'NONE') {
       alert('Choose the kind of priority assistance you need, or switch priority off.');
       return;
     }
@@ -155,18 +127,15 @@
 
     button.disabled = true;
     button.innerHTML = '<i class="ti ti-loader"></i> Sending…';
-    message.textContent = '';
 
-    // Queue errors are alerts; appointment errors stay on the page.
     const fail = text => {
       button.disabled = false;
-      showRequestType();
-      if (appointment) message.textContent = text;
-      else alert(text);
+      button.innerHTML = buttonLabel;
+      alert(text);
     };
 
     try {
-      const resp = await fetch(appointment ? '/api/queue/appointments' : '/api/queue/register', {
+      const resp = await fetch('/api/queue/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -176,17 +145,7 @@
         fail(result.error || 'Could not send. Please try again.');
         return;
       }
-      if (!appointment) {
-        window.location.href = `/register/token/${encodeURIComponent(result.token_ref)}`;
-        return;
-      }
-      // Keep the chosen location and option; clear the patient's details.
-      ['full-name', 'mobile', 'service-type'].forEach(id => document.getElementById(id).value = '');
-      button.disabled = false;
-      showRequestType();
-      message.textContent = result.existing
-        ? `You already have a ${result.service} request waiting for a reply. The hospital will contact you.`
-        : `Your ${result.service} appointment request was sent. The hospital will contact you.`;
+      window.location.href = `/register/token/${encodeURIComponent(result.token_ref)}`;
     } catch {
       fail('Network error — please try again.');
     }

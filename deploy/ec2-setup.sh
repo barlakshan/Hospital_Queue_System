@@ -74,7 +74,7 @@ server {
         proxy_pass http://127.0.0.1:8000;
     }
 
-    location ~ ^/api/queue/(register|appointments)\$ {
+    location = /api/queue/register {
         limit_req zone=pbqms_public burst=5 nodelay;
         limit_req_status 429;
         proxy_pass http://127.0.0.1:8000;

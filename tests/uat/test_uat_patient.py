@@ -1,7 +1,7 @@
 """UAT: patient-facing pages (no sign-in)."""
 import pytest
 
-from app.models import AppointmentRequest, QueueToken
+from app.models import QueueToken
 
 pytestmark = pytest.mark.uat
 
@@ -46,16 +46,14 @@ def test_pat_04_invalid_mobile_number_is_rejected(site, open_browser):
     assert site.query(lambda: QueueToken.query.count()) == 0
 
 
-def test_pat_05_patient_requests_an_appointment(site, open_browser):
+def test_pat_05_qr_link_puts_the_patient_in_todays_queue(site, open_browser):
     patient = open_browser(mobile=True)
-    patient.go("/register/")
-    patient.click("input[value=appointment]")
+    patient.go("/appointments/")
 
     patient.fill("#full-name", "Nimal Perera")
     patient.fill("#mobile", "0771234567")
     patient.choose("#service-type", "General OPD")
     patient.click("#submit-btn")
 
-    patient.wait(lambda d: site.query(lambda: AppointmentRequest.query.count()) == 1,
-                 "the request was not saved")
-    patient.see_text("appointment request was sent", "#request-message")
+    assert patient.text_of("#token-number").startswith("G")
+    assert site.query(lambda: QueueToken.query.count()) == 1

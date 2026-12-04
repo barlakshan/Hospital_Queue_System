@@ -1,10 +1,10 @@
+from app.models.specialty import Specialty, add_default_specialties
 from app.models.branch import Branch
 from app.models.user import (
     ASSIGNABLE_ROLES, BRANCH_REQUIRED_ROLES, DOCTOR_ROLES, ROLE_LABELS,
     SERVICE_ROLES, STAFF_ROLES, User, UserRole, legacy_service_role,
-    service_is_compatible_with_role,
+    service_is_compatible_with_specialty,
 )
-from app.models.appointment_request import AppointmentRequest, AppointmentStatus
 from app.models.customer import Customer
 from app.models.service_type import ServiceType
 from app.models.counter import Counter
@@ -16,10 +16,10 @@ from app.models.audit_log import AuditLog
 from app.models.satisfaction_rating import SatisfactionRating
 
 __all__ = [
-    "Branch", "User", "UserRole", "ASSIGNABLE_ROLES", "BRANCH_REQUIRED_ROLES",
+    "Branch", "Specialty", "add_default_specialties", "User", "UserRole", "ASSIGNABLE_ROLES", "BRANCH_REQUIRED_ROLES",
     "DOCTOR_ROLES", "ROLE_LABELS", "SERVICE_ROLES", "STAFF_ROLES",
-    "legacy_service_role", "service_is_compatible_with_role",
-    "AppointmentRequest", "AppointmentStatus", "Customer", "ServiceType", "Counter",
+    "legacy_service_role", "service_is_compatible_with_specialty",
+    "Customer", "ServiceType", "Counter",
     "QueueToken", "TokenStatus", "PriorityReason", "OPEN_STATUSES", "ACTIVE_STATUSES",
     "SmsLog", "SmsType", "SmsStatus", "AuditLog", "SatisfactionRating",
 ]

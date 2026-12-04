@@ -25,6 +25,9 @@
     .t-box { flex:1; background:rgba(255,255,255,.13); border-radius:6px; padding:7px 4px; text-align:center; }
     .t-val { font-size:15px; font-weight:600; color:#fff; }
     .t-lbl { font-size:8px; color:rgba(255,255,255,.62); margin-top:2px; }
+    .t-room { background:rgba(255,255,255,.18); border-radius:8px; padding:9px 8px; margin-top:8px; }
+    .t-room-val { font-size:22px; font-weight:700; color:#fff; line-height:1.15; word-break:break-word; }
+    .t-room-note { font-size:9px; color:rgba(255,255,255,.7); margin-top:2px; }
     .sms-banner { background:var(--pb-green-light); border:0.5px solid var(--pb-green); border-radius:8px; padding:10px 12px; display:flex; align-items:center; gap:8px; font-size:12px; color:#3d6e00; margin-bottom:12px; }
     .status-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
     .online { display:flex; align-items:center; gap:5px; font-size:11px; color:#666; }
@@ -72,6 +75,11 @@
         <div class="t-box"><div class="t-val" id="est-wait">~{{ estimated_wait }}m</div><div class="t-lbl">Est. wait</div></div>
         <div class="t-box"><div class="t-val" id="now-serving">—</div><div class="t-lbl">Now serving</div></div>
       </div>
+      <div class="t-room">
+        <div class="t-lbl" style="margin:0 0 2px;">Counter / room</div>
+        <div class="t-room-val" id="ticket-room">{{ rooms | join(', ') if rooms else '—' }}</div>
+        <div class="t-room-note" id="ticket-room-note">{{ '' if room_confirmed else ('Confirmed when your number is called' if rooms else 'Shown when your number is called') }}</div>
+      </div>
       {% if is_priority %}
       <div style="margin-top:10px;background:rgba(255,203,71,.2);border-radius:5px;padding:4px 8px;display:inline-block;">
         <span style="font-size:10px;color:#fff;font-weight:500;">★ Priority — {{ priority_reason }}</span>
@@ -104,12 +112,8 @@
       <i class="ti ti-bell-ringing" style="font-size:28px;color:#1B6117;margin-bottom:6px;display:block;"></i>
       <div class="called-big" id="call-token">{{ token_number }}</div>
       <div class="called-sub">Please proceed to</div>
-      <div class="called-counter" id="call-department">{{ department_name }}</div>
+      <div class="called-counter" id="call-service">{{ service_name }}</div>
       <div style="font-size:12px;color:#3d6e00;margin-top:2px;" id="call-location">{{ branch_name }}</div>
-      <div style="font-size:12px;color:#4a8000;margin-top:8px;">
-        <i class="ti ti-stethoscope"></i> Department &amp; Service:
-        <strong id="call-service">{{ service_name }}</strong>
-      </div>
     </div>
 
     <!-- Rating section (shown after service complete) -->
@@ -194,6 +198,11 @@
       const pct = Math.max(5, Math.min(100, (1 - data.position / INITIAL_POSITION) * 100));
       document.getElementById('wait-fill').style.width = pct + '%';
     }
+    if (Array.isArray(data.rooms)) {
+      document.getElementById('ticket-room').textContent = data.rooms.length ? data.rooms.join(', ') : '—';
+      document.getElementById('ticket-room-note').textContent = data.counter ? '' :
+        (data.rooms.length ? 'Confirmed when your number is called' : 'Shown when your number is called');
+    }
     if (typeof data.estimated_wait === 'number') {
       document.getElementById('est-wait').textContent = `~${data.estimated_wait}m`;
     }
@@ -209,7 +218,6 @@
       document.getElementById('status-badge').textContent = 'Called!';
       document.getElementById('status-badge').className = 'pb-badge red';
       if (data.service) {
-        document.getElementById('call-department').textContent = data.department;
         document.getElementById('call-service').textContent = data.service;
       }
       if (data.counter) {

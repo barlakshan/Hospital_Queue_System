@@ -110,7 +110,7 @@ def list_users():
     users = User.query.filter_by(is_active=True).order_by(User.full_name).all()
     return jsonify([{
         "id": u.id, "employee_id": u.employee_id, "name": u.full_name,
-        "email": u.email, "role": u.role.value,
+        "email": u.email, "role": u.role_key,
         "branch_id": u.branch_id,
         "branch": u.branch.name if u.branch else None,
         "services": [{
@@ -144,15 +144,16 @@ def create_user():
         user_service.check_profile(employee_id, data["full_name"].strip(), email)
         user_service.check_password(data["password"])
         user_service.check_unique(email, employee_id)
-        role = user_service.resolve_role(data["role"])
+        role, specialty = user_service.resolve_role_choice(data["role"])
         branch_id = user_service.resolve_branch_id(data.get("branch_id"), role)
-        services = user_service.resolve_services(data.get("service_ids", []), role)
+        services = user_service.resolve_services(
+            data.get("service_ids", []), role, specialty)
     except UserInputError as error:
         status = 409 if "already registered" in str(error) else 400
         return jsonify({"error": str(error)}), status
     u = User(
         employee_id=employee_id, full_name=data["full_name"].strip(),
-        email=email, role=role, branch_id=branch_id,
+        email=email, role=role, specialty=specialty, branch_id=branch_id,
         assigned_services=services,
         must_change_password=bool(data.get("must_change_password", True)),
     )
@@ -179,7 +180,7 @@ def update_user(user_id):
         return jsonify({"error": "A JSON object is required"}), 400
     if user.id == current_user.id and (
         data.get("is_active") is False
-        or ("role" in data and str(data["role"]).upper() != user.role.name)
+        or ("role" in data and str(data["role"]).upper() != user.role_key.upper())
     ):
         return jsonify({"error": "You cannot deactivate or demote your own account"}), 400
     if "is_active" in data and not isinstance(data["is_active"], bool):
@@ -194,14 +195,18 @@ def update_user(user_id):
             user_service.check_profile(email=email)
             user_service.check_unique(email, user.employee_id, exclude_id=user.id)
             user.email = email
-        role = user_service.resolve_role(data["role"]) if "role" in data else user.role
+        role, specialty = (user_service.resolve_role_choice(data["role"])
+                           if "role" in data else (user.role, user.specialty))
         branch_raw = data["branch_id"] if "branch_id" in data else user.branch_id
         user.branch_id = user_service.resolve_branch_id(branch_raw, role)
         user.role = role
+        user.specialty = specialty
         if "service_ids" in data:
-            user.assigned_services = user_service.resolve_services(data["service_ids"], role)
+            user.assigned_services = user_service.resolve_services(
+                data["service_ids"], role, specialty)
         else:
-            user_service.resolve_services([s.id for s in user.assigned_services], role)
+            user_service.resolve_services(
+                [s.id for s in user.assigned_services], role, specialty)
         if data.get("password"):
             user_service.check_password(data["password"])
             user.set_password(data["password"])

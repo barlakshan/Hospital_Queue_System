@@ -4,14 +4,14 @@ from app.models import Branch, ServiceType, QueueToken, TokenStatus
 from app.services.queue_service import QueueService
 
 
-@customer_bp.route("/register/", defaults={"request_type": "queue"})
-@customer_bp.route("/register/<string:branch_code>", defaults={"request_type": "queue"})
-@customer_bp.route("/appointments/", defaults={"request_type": "appointment"})
-@customer_bp.route("/appointments/<string:branch_code>", defaults={"request_type": "appointment"})
-def patient_form(request_type, branch_code=None):
-    """The one public form: join today's queue or request an appointment.
+@customer_bp.route("/register/")
+@customer_bp.route("/register/<string:branch_code>")
+@customer_bp.route("/appointments/", endpoint="appointment_form")
+@customer_bp.route("/appointments/<string:branch_code>", endpoint="appointment_form")
+def patient_form(branch_code=None):
+    """The one public form: request a doctor appointment and join today's queue.
 
-    The URL only decides which option and location start out selected.
+    The /appointments/ addresses are what the printed QR codes open.
     """
     branches = (Branch.query.filter_by(is_active=True)
                 .order_by(Branch.name).all())
@@ -26,7 +26,6 @@ def patient_form(request_type, branch_code=None):
         branches=branches,
         selected=selected,
         services=services,
-        request_type=request_type,
     )
 
 
@@ -50,8 +49,9 @@ def token_page(token_ref):
         token_ref=token.public_ref,
         token_number=token.token_number,
         service_name=token.service_type.name,
-        department_name=token.service_type.department_name,
         branch_name=token.branch.name,
+        rooms=QueueService.rooms_for_token(token),
+        room_confirmed=token.counter is not None,
         mobile_masked=masked,
         referred_from=(token.transferred_from.service_type.name
                        if token.transferred_from else None),

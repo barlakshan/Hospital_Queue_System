@@ -1,6 +1,6 @@
 """The single hospital-wide QR code.
 
-It always opens the appointment form, where the patient picks the location,
+It always opens the appointment request form, where the patient picks the location,
 so adding or editing a location never changes the printed code.
 """
 import base64
@@ -13,7 +13,7 @@ from flask import current_app, request, url_for
 def hospital_qr_payload() -> str:
     """Public URL encoded in the QR code."""
     base = current_app.config.get("BASE_URL") or request.url_root
-    return base.rstrip("/") + url_for("customer.patient_form", request_type="appointment")
+    return base.rstrip("/") + url_for("customer.appointment_form")
 
 
 def hospital_qr_data_uri() -> str:

@@ -43,7 +43,6 @@ const OfficerConsole = (() => {
     }
 
     socket = io({ transports: ['websocket', 'polling'] });
-    AppointmentsLive.watch(socket);
 
     socket.on('connect', () => {
       socket.emit('join_branch', { branch_id: branchId });
@@ -111,6 +110,11 @@ const OfficerConsole = (() => {
   function completeService(tokenId) {
     const summaryInput = document.getElementById(`condition-summary-${tokenId}`);
     const conditionSummary = summaryInput ? summaryInput.value.trim() : '';
+    const referTo = document.getElementById(`complete-refer-${Number(tokenId)}`);
+    if (referTo && referTo.value) {
+      completeAndRefer(tokenId, Number(referTo.value), conditionSummary);
+      return;
+    }
     fetch(`/api/queue/token/${Number(tokenId)}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -124,6 +128,35 @@ const OfficerConsole = (() => {
       refreshQueue();
     })
     .catch(error => showToast(error.message || 'Network error — try again', 'error'));
+  }
+
+  /* Completing the visit and referring the patient is one step: referring
+     closes the current ticket and issues the new one. */
+  function completeAndRefer(tokenId, serviceTypeId, note) {
+    fetch(`/api/queue/token/${Number(tokenId)}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service_type_id: serviceTypeId, note }),
+    })
+    .then(async r => {
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Unable to refer the patient');
+      showToast(`${data.token} completed and referred to ${data.service}. New number ${data.new_token} sent to the patient.`,
+                'success', 8000);
+      clearServing();
+      refreshQueue();
+    })
+    .catch(error => showToast(error.message || 'Network error — try again', 'error', 6000));
+  }
+
+  /* Destinations for the "then refer to" choice, shared with the referral dialog. */
+  function referOptions(currentServiceId) {
+    const source = document.getElementById('transfer-service');
+    if (!source) return '';
+    return Array.from(source.options)
+      .filter(o => o.value && Number(o.value) !== Number(currentServiceId))
+      .map(o => `<option value="${esc(o.value)}">${esc(o.textContent)}</option>`)
+      .join('');
   }
 
   /* ── Mark no-show ── */
@@ -173,7 +206,7 @@ const OfficerConsole = (() => {
     document.getElementById('priority-dialog').close();
   }
 
-  /* ── Refer to another department / service ── */
+  /* ── Refer to another service ── */
   function openTransferDialog(token, note = '') {
     const dialog = document.getElementById('transfer-dialog');
     if (!dialog || !token) return;
@@ -324,11 +357,20 @@ const OfficerConsole = (() => {
                   placeholder="Record the patient's condition, if needed"></textarea>
       </div>
       ${startButton}
-      <button class="btn-pb-success w-100 mb-2" data-action="complete" data-token="${Number(data.token_id)}">
+      <div class="mb-2">
+        <label for="complete-refer-${Number(data.token_id)}" class="pb-form-label">
+          Then refer to another department (optional)
+        </label>
+        <select id="complete-refer-${Number(data.token_id)}" class="pb-form-control">
+          <option value="">No referral — just complete</option>
+          ${referOptions(data.service_type_id)}
+        </select>
+      </div>
+      <button id="btn-complete" class="btn-pb-success w-100 mb-2" data-action="complete" data-token="${Number(data.token_id)}">
         <i class="ti ti-check"></i> Mark complete
       </button>
       <button class="btn-pb-outline w-100 mb-2" data-action="transfer-serving" data-token="${Number(data.token_id)}">
-        <i class="ti ti-arrow-forward-up"></i> Refer to another department
+        <i class="ti ti-arrow-forward-up"></i> Refer to another service
       </button>
       <button class="btn-pb-outline w-100" data-action="no-show" data-token="${Number(data.token_id)}">
         <i class="ti ti-user-off"></i> No-show
@@ -466,6 +508,16 @@ const OfficerConsole = (() => {
 
   function bindButtons() {
     document.addEventListener('click', handleAction);
+    // The button says what it will do once a referral is chosen.
+    document.addEventListener('change', event => {
+      if (!event.target.id || !event.target.id.startsWith('complete-refer-')) return;
+      const complete = document.getElementById('btn-complete');
+      if (complete) {
+        complete.innerHTML = event.target.value
+          ? '<i class="ti ti-check"></i> Complete and refer'
+          : '<i class="ti ti-check"></i> Mark complete';
+      }
+    });
     const callBtn = document.getElementById('btn-call-next');
     if (callBtn) callBtn.addEventListener('click', callNext);
     document.getElementById('priority-form')?.addEventListener('submit', submitPriority);
@@ -477,40 +529,4 @@ const OfficerConsole = (() => {
   }
 
   return { init, callNext, startService, completeService, markNoShow, setPriority };
-})();
-
-/* Keeps the appointment request table current without a page reload. */
-const AppointmentsLive = (() => {
-  let loading = false;
-  let stale = false;
-
-  async function refresh() {
-    if (!document.getElementById('appointment-rows')) return;
-    // Never run two reloads at once: an older response could arrive last.
-    if (loading) { stale = true; return; }
-    loading = true;
-    try {
-      do {
-        stale = false;
-        const response = await fetch(window.location.pathname, { cache: 'no-store' });
-        if (!response.ok) break;
-        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const fresh = page.getElementById('appointment-rows');
-        // Missing when the session expired and the login page came back.
-        if (fresh) document.getElementById('appointment-rows').replaceWith(fresh);
-      } while (stale);
-    } catch (error) {
-      console.warn('Could not refresh appointment requests', error);
-    } finally {
-      loading = false;
-    }
-  }
-
-  function watch(socket) {
-    socket.on('appointments_changed', refresh);
-    // Also catches anything sent while the connection was down.
-    socket.on('connect', refresh);
-  }
-
-  return { watch };
 })();

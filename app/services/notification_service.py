@@ -122,16 +122,3 @@ def push_queue_update(branch_id: int):
                      branch_id, payload["waiting_count"])
     except Exception:
         logger.exception("push_queue_update failed")
-
-
-def push_appointments_changed(branch_id: int):
-    """Tell signed-in dashboards that a location's appointment requests changed.
-
-    The event carries no patient data: each dashboard reloads its own table,
-    so the usual page permissions decide what it may show.
-    """
-    try:
-        socketio.emit("appointments_changed", {"branch_id": branch_id},
-                      to=[f"staff_branch_{branch_id}", "admins"])
-    except Exception:
-        logger.exception("push_appointments_changed failed")

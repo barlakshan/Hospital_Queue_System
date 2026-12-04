@@ -2,7 +2,7 @@
 
 ## Overview
 
-This Flask application adapts the existing queue platform for hospital outpatient and service queues. Patients can scan the hospital QR code or register through reception, receive a token and estimated wait, follow live status on their phone, and submit feedback after service. Staff call patients from department queues, while managers and administrators review activity and configure services.
+This Flask application adapts the existing queue platform for hospital outpatient and service queues. Patients can scan the hospital QR code or register through reception, receive a token and estimated wait, follow live status on their phone, and submit feedback after service. Staff call patients from service queues, while managers and administrators review activity and configure services.
 
 The queue stores the patient's name and mobile number, plus short condition summaries that staff record per visit. It is not an electronic health record. Agree with your data-protection officer which roles may see condition summaries and how long patient records are kept (see `flask purge-patients`). Multi-step visits and HIS/appointment integration are not included.
 
@@ -19,7 +19,7 @@ The queue stores the patient's name and mobile number, plus short condition summ
 | Pharmacy | P | 6 min | Reception / OPD staff, department staff |
 | Billing / Cashier | B | 5 min | Reception / OPD staff, department staff |
 
-System administrators add services at **Departments & Services**. Queue codes, token prefixes, and wait-time defaults are managed by the system. Active services appear automatically on patient ticket and appointment forms and can be assigned to staff in **User Management**.
+System administrators add services at **Services**, and choose the medical specialties that handle each one. Dentist, Cardiologists and Dermatologists exist by default; add others (for example Neurology) under **Services → Medical specialties**. A specialty can be deleted only while no doctor account has it; a doctor can only be given, and call, services assigned to their specialty. Queue codes, token prefixes, and wait-time defaults are managed by the system. Active services appear automatically on the patient form and can be assigned to staff in **User Management**.
 
 Priority categories are Emergency, Urgent referral, Elderly, Pregnant, Disabled, and Child. On the public form a patient can only *request* priority; staff confirm or decline it from the queue (set `ALLOW_SELF_DECLARED_PRIORITY=true` to skip confirmation). Confirmed priority patients are called before regular patients, with FIFO order within each group. Patients experiencing a medical emergency must alert hospital staff immediately rather than wait for a queue token.
 
@@ -27,15 +27,15 @@ Each mobile number can hold one open token per service and at most `MAX_TOKENS_P
 
 ## Roles
 
-- **Admin** — manage locations, users, departments/services, the hospital QR code, audit logs, and analytics.
+- **Admin** — manage locations, users, services, the hospital QR code, audit logs, and analytics.
 - **OPD** and **Pharmacy** — work the services assigned to each role.
-- **Dentist**, **Cardiologists**, and **Dermatologists** — work their assigned service queues and see appointment requests for those services.
+- **Doctors** — each has a medical specialty (shown as their role) and works the queues of the services assigned to it.
 - **Location Manager** — operations dashboard, analytics, patients and OPD/Pharmacy staff for one location. Admins can open the same pages for any location from **Hospital Locations → Operations**.
-- **Head of Department** — hospital-wide: manages all departments and services, and creates, edits and deactivates doctor accounts (including password resets) and assigns them to locations and counters/rooms. Cannot manage locations, other accounts, patients or audit logs.
+- **Head of Department** — hospital-wide: manages all services and medical specialties, and creates, edits and deactivates doctor accounts (including password resets) and assigns them to locations and counters/rooms. Cannot manage locations, other accounts, patients or audit logs.
 
 The existing internal route and database identifiers (`branch`, `customer`, and legacy role names) remain for compatibility; the user-facing interface describes hospital locations, patients, and hospital staff roles.
 
-Admins create staff accounts with one of the roles above; every role except Admin and Head of Department must belong to a location. Accounts whose password was set by an admin, manager or Head of Department must choose their own password at first sign-in. Patient appointment requests are listed on the Admin dashboard and only on staff dashboards assigned to the selected service, scoped to the staff member's location when assigned.
+Admins create staff accounts with one of the roles above; every role except Admin and Head of Department must belong to a location. Accounts whose password was set by an admin, manager or Head of Department must choose their own password at first sign-in.
 
 ## Architecture
 
@@ -58,10 +58,10 @@ The public waiting-area display shows tokens, service names, and counters only; 
 | `app/models/` | SQLAlchemy models and role definitions |
 | `app/services/` | Business logic: `queue_service` (registration, calling, referrals, wait estimates), `metrics` (dashboard figures), `sms_service`, `notification_service` (Socket.IO), `user_service`, `reviews`, `patients` |
 | `app/api/` | JSON endpoints under `/api/...` |
-| `app/views/` | Server-rendered pages; `service_admin.py` holds Departments & Services |
+| `app/views/` | Server-rendered pages; `service_admin.py` holds Services and medical specialties |
 | `app/templates/partials/ui.html` | Reusable page components: `page_header`, `nav_link`, `flash_message` |
 | `static/js/app.js` | Behaviour on every staff page: confirmation dialog (`data-confirm`), mobile menu |
-| `static/js/officer-console.js` | Staff console and live appointment table; loaded only on pages that set `live_updates` |
+| `static/js/officer-console.js` | Staff console; loaded only on pages that set `live_updates` |
 
 Views stay thin: queries that more than one page needs belong in `app/services/`.
 
@@ -133,14 +133,14 @@ Set a strong `SECRET_KEY`, `BASE_URL`, `DB_PASSWORD`/`DB_ROOT_PASSWORD`, HTTPS, 
 
 ## Patient journey
 
-1. Scan the hospital QR code to request an appointment (choosing the location on the form), or join the patient queue from that page or at reception.
-2. Enter name and mobile number, select a department/service, and indicate a priority category if applicable.
+1. Scan the hospital QR code (or open the form at reception) and **Request a doctor appointment**, choosing the location. The request joins today's queue.
+2. Enter name and mobile number, select a service, and indicate a priority category if applicable.
 3. Receive a token, queue position, and estimated wait; the status page refreshes while waiting.
 4. Receive an SMS when staff call the token and proceed to the assigned room or counter.
 5. Staff start and complete the service; the system records queue and service timing.
 6. Submit a service rating from the patient status page.
 
-Patients can also open `/appointments/` to request an appointment for an active department or service. Requests start as *pending*; Admins, the location manager and staff assigned to the service can mark them *scheduled*, *rejected* or *done*. Dashboards list open (pending and scheduled) requests.
+`/register/` and `/appointments/` open the same form.
 
 ## Staff workflow
 
@@ -152,7 +152,6 @@ Patients can also open `/appointments/` to request an appointment for an active 
 
 - `POST /api/auth/login`
 - `POST /api/queue/register`
-- `POST /api/queue/appointments`
 - `GET /api/queue/token/<token_ref>/status` (public; `token_ref` is the unguessable reference returned at registration)
 - `POST /api/queue/call-next`
 - `POST /api/queue/token/<id>/start`
@@ -160,7 +159,6 @@ Patients can also open `/appointments/` to request an appointment for an active 
 - `POST /api/queue/token/<token_ref>/rate`
 - `POST /api/queue/token/<id>/priority` (staff: confirm with a reason, or `NONE` to decline)
 - `GET /api/queue/current` (staff: the patient you are serving)
-- `POST /api/queue/appointments/<id>/status`
 - `GET /healthz` (database health check)
 - `GET /api/queue/display/<location_code>`
 - `GET /api/admin/branches`
