@@ -113,3 +113,18 @@ def test_destructive_actions_ask_for_confirmation(app, client):
     for path in ("/admin/users", "/admin/branches", "/admin/services"):
         assert b"data-confirm=" in client.get(path).data, path
     assert b'id="confirm-dialog"' in client.get("/admin/users").data
+
+
+def test_services_page_shares_one_edit_dialog_and_warns_about_uncallable_services(app, client):
+    ids = seed(app)
+    login(client, "admin@x.com")
+    page = client.get("/admin/services").get_data(as_text=True)
+    # Rows carry their values for the single edit dialog instead of a form each.
+    assert page.count('id="service-edit-dialog"') == 1
+    assert f'data-action="/admin/services/{ids["service"]}/edit"' in page
+    assert 'id="service-search"' in page
+
+    page = client.post("/admin/services", data={"new_name": "Wound Care"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Service Wound Care added. No one can call it yet" in page
+    assert "No one can call this service yet" in page

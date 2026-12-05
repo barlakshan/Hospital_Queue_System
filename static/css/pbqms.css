@@ -594,3 +594,156 @@ img { max-width: 100%; }
 /* ── 24. Compact buttons for table rows ── */
 .btn-pb-sm { padding: 6px 10px; }
 td .btn-pb-sm + .btn-pb-sm, td .btn-pb-sm + form, td form + form { margin-left: 6px; }
+
+/* ── 25. Quiet buttons, lists and forms in dialogs (reusable) ── */
+.btn-pb-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--pb-white);
+  color: var(--pb-dark);
+  border: 0.5px solid var(--pb-dark-mid);
+  border-radius: var(--radius-md);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.btn-pb-ghost:hover { background: var(--pb-dark-light); }
+.btn-pb-ghost.danger { color: #dc2626; }
+.btn-pb-ghost.danger:hover { background: #fef2f2; border-color: #fca5a5; }
+
+.pb-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; white-space: nowrap; }
+.pb-row-actions form { margin: 0; }
+
+.pb-empty { text-align: center; color: #888; padding: 28px 12px !important; }
+.pb-field-hint { font-size: 12px; color: #888; margin: 6px 0 0; }
+.pb-input-row { display: flex; gap: 8px; }
+.pb-input-row .pb-form-control { flex: 1; min-width: 0; }
+.pb-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pb-form-row .pb-form-group { margin-bottom: 0; }
+fieldset.pb-form-group { border: 0; padding: 0; min-width: 0; }
+
+.pb-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.pb-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--pb-dark-light);
+}
+.pb-list > li form { margin: 0; }
+
+.pb-dialog-form { width: min(500px, 94vw); }
+.pb-dialog-form .pb-dialog-actions { border-top: 0.5px solid var(--pb-dark-light); padding-top: 14px; }
+
+.pb-check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.pb-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--pb-dark-mid);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  cursor: pointer;
+}
+.pb-check:hover { border-color: var(--pb-red); }
+.pb-check:has(input:checked) { border-color: var(--pb-red); background: var(--pb-red-light); color: var(--pb-red); }
+.pb-check input { accent-color: var(--pb-red); margin: 0; }
+
+/* Search box with an icon, and a segmented filter. */
+.pb-search { position: relative; }
+.pb-search i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #999; font-size: 15px; pointer-events: none; }
+.pb-search .pb-form-control { padding-left: 32px; height: 34px; font-size: 13px; }
+.pb-segmented { display: inline-flex; border: 0.5px solid var(--pb-dark-mid); border-radius: var(--radius-md); overflow: hidden; }
+.pb-segmented button {
+  background: var(--pb-white);
+  border: 0;
+  border-left: 0.5px solid var(--pb-dark-mid);
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--pb-dark);
+  cursor: pointer;
+}
+.pb-segmented button:first-child { border-left: 0; }
+.pb-segmented button[aria-pressed="true"] { background: var(--pb-red-light); color: var(--pb-red); font-weight: 600; }
+
+/* Tables that become stacked cards on phones: give each <td> a data-label. */
+@media (max-width: 768px) {
+  .pb-table-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pb-table-stack, .pb-table-stack tbody, .pb-table-stack tr, .pb-table-stack td { display: block; width: 100%; }
+  .pb-table-stack tr { padding: 12px 16px; border-bottom: 0.5px solid var(--pb-dark-mid); }
+  .pb-table-stack tr[hidden] { display: none; }
+  .pb-table-stack tr:hover td { background: none; }
+  .pb-table-stack td { border: 0; padding: 4px 0; }
+  .pb-table-stack td[data-label]:not([data-label="Service"])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: #999;
+    margin: 6px 0 4px;
+  }
+  .pb-table-stack .pb-row-actions { justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ── 26. Services page ── */
+.pb-svc-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .pb-svc-layout { grid-template-columns: minmax(0, 1fr); } }
+.pb-svc-layout h2.pb-card-title { margin: 0; }
+.pb-svc-toolbar { flex-wrap: wrap; gap: 12px; }
+.pb-svc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pb-svc-filters .pb-search { width: 230px; max-width: 100%; }
+.pb-svc-name { font-weight: 600; color: var(--pb-dark); }
+.pb-svc-meta { font-size: 12px; color: #888; margin-top: 2px; }
+.pb-svc-warning { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #92400e; }
+#service-table tr.is-inactive td:not(:last-child) { opacity: .55; }
+@media (min-width: 769px) {
+  #service-table th:last-child, #service-table td:last-child { width: 1%; }
+  #service-table td:first-child { min-width: 210px; }
+}
+@media (max-width: 768px) {
+  /* Status sits in the card's top-right corner instead of its own row. */
+  #service-table tr[data-status] { position: relative; }
+  #service-table td[data-label="Status"] { position: absolute; top: 12px; right: 16px; width: auto; padding: 0; }
+  #service-table td[data-label="Status"]::before,
+  #service-table td[data-label="Actions"]::before { display: none; }
+  #service-table td[data-label="Actions"] { padding-top: 10px; }
+  #service-table .pb-svc-name { padding-right: 70px; }
+}
+
+.pb-chip-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pb-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 2px 3px 2px 10px;
+  border-radius: 999px;
+  background: var(--pb-dark-light);
+  color: var(--pb-dark);
+  font-size: 12px;
+}
+.pb-role-chip.is-specialty { background: var(--pb-red-light); color: var(--pb-red); }
+.pb-role-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: .6;
+}
+.pb-role-chip button:hover { opacity: 1; background: rgba(0,0,0,.08); }
+.pb-assign { display: inline-flex; margin: 0; border: 0.5px dashed var(--pb-dark-mid); border-radius: 999px; overflow: hidden; }
+.pb-assign select { border: 0; background: transparent; font-size: 12px; padding: 3px 4px 3px 10px; color: #666; max-width: 150px; cursor: pointer; }
+.pb-assign button { border: 0; border-left: 0.5px dashed var(--pb-dark-mid); background: transparent; color: var(--pb-red); padding: 0 8px; cursor: pointer; }
+.pb-assign button:hover { background: var(--pb-red-light); }

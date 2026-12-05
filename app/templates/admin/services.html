@@ -3,174 +3,315 @@
 {% block title %}Services — Melsta Hospitals{% endblock %}
 
 {% block content %}
-{{ ui.page_header('Services', 'Manage the services on the patient form and the medical specialties that handle each one.', back=url_for('index')) }}
+{% call ui.page_header('Services', 'Manage the services patients can choose and who can call each one.') %}
+  <button type="button" class="btn-pb-primary" data-open-dialog="service-new-dialog">
+    <i class="ti ti-plus" aria-hidden="true"></i> New service
+  </button>
+{% endcall %}
 
-<section class="pb-card mb-4" id="specialties" style="max-width:760px;">
-  <div class="pb-card-header">
-    <div class="pb-card-title"><i class="ti ti-stethoscope" style="color:var(--pb-red);margin-right:6px"></i>Medical specialties</div>
-  </div>
-  <div class="pb-card-body">
-    <form method="POST" action="{{ url_for('admin_view.specialty_add') }}">
-      <div class="row g-3 align-items-end">
-        <div class="col-md-9">
-          <label class="pb-form-label" for="specialty-name">New specialty</label>
-          <input class="pb-form-control" id="specialty-name" name="specialty_name" maxlength="80" placeholder="e.g. Neurology" required autocomplete="off">
+<div class="pb-svc-layout">
+
+  {# ── Services ─────────────────────────────────────────────────────── #}
+  <section class="pb-card" aria-labelledby="services-title">
+    <div class="pb-card-header pb-svc-toolbar">
+      <div>
+        <h2 class="pb-card-title" id="services-title">All services</h2>
+        <div class="pb-svc-meta">{{ active_service_count }} active · {{ services | length }} total</div>
+      </div>
+      {% if services %}
+      <div class="pb-svc-filters">
+        <div class="pb-search">
+          <i class="ti ti-search" aria-hidden="true"></i>
+          <input type="search" id="service-search" class="pb-form-control" placeholder="Search services or roles"
+                 aria-label="Search services or roles" autocomplete="off">
         </div>
-        <div class="col-md-3">
-          <button type="submit" class="btn-pb-primary w-100"><i class="ti ti-plus"></i> Add specialty</button>
+        <div class="pb-segmented" role="group" aria-label="Show services">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="active" aria-pressed="false">Active</button>
+          <button type="button" data-filter="inactive" aria-pressed="false">Inactive</button>
         </div>
       </div>
-    </form>
-    <table class="pb-table" style="margin-top:12px;">
-      <thead><tr><th>Specialty</th><th>Doctor accounts</th><th>Actions</th></tr></thead>
-      <tbody id="specialty-rows">
-        {% for specialty in specialties %}
-        {% set doctors = doctor_counts.get(specialty.id, 0) %}
+      {% endif %}
+    </div>
+
+    <table class="pb-table pb-table-stack" id="service-table">
+      <thead>
         <tr>
-          <td><strong>{{ specialty.name }}</strong></td>
-          <td>{{ doctors }}</td>
-          <td>
-            {% if doctors %}
-            <span class="text-muted" style="font-size:12px;">In use by doctors</span>
-            {% else %}
-            <form action="{{ url_for('admin_view.specialty_delete', specialty_id=specialty.id) }}" method="POST" style="display:inline;" data-confirm="Do you want to delete {{ specialty.name }}?"
-                  data-confirm-title="Delete specialty?" data-confirm-button="Delete"
-                  data-confirm-detail="It is also removed from every service. This cannot be undone.">
-              <button type="submit" class="btn-pb-danger btn-pb-sm" aria-label="Delete specialty {{ specialty.name }}">Delete</button>
-            </form>
-            {% endif %}
-          </td>
+          <th scope="col">Service</th>
+          <th scope="col">Assigned specialties &amp; staff roles</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
-        {% else %}
-        <tr><td colspan="3" class="text-center text-muted">No specialties yet.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<section class="pb-card mb-4" style="max-width:760px;">
-  <div class="pb-card-header">
-    <div class="pb-card-title"><i class="ti ti-circle-plus" style="color:var(--pb-red);margin-right:6px"></i>Add a service</div>
-  </div>
-  <div class="pb-card-body">
-    <form method="POST">
-      <div class="row g-3 align-items-end">
-        <div class="col-md-9">
-          <label class="pb-form-label" for="new-name">Service name</label>
-          <input class="pb-form-control" id="new-name" name="new_name" maxlength="80" placeholder="e.g. Skin Clinic" required autocomplete="off">
-        </div>
-        <div class="col-md-3">
-          <button type="submit" class="btn-pb-primary w-100"><i class="ti ti-plus"></i> Add service</button>
-        </div>
-        <fieldset class="col-12">
-          <legend class="pb-form-label">Medical specialties that handle this service</legend>
-          <div class="d-flex flex-wrap gap-3">
-            {% for role_value, role_label in specialty_labels.items() %}
-            <label class="form-check-label">
-              <input class="form-check-input me-1" type="checkbox" name="specialties" value="{{ role_value }}">
-              {{ role_label }}
-            </label>
-            {% endfor %}
-          </div>
-        </fieldset>
-      </div>
-    </form>
-  </div>
-</section>
-
-<section class="pb-card">
-  <div class="pb-card-header">
-    <div class="pb-card-title">Services</div>
-    <span class="pb-badge dark">{{ active_service_count }} active / {{ services | length }} total</span>
-  </div>
-  <div class="pb-card-body" style="padding:0;">
-    <table class="pb-table">
-      <thead><tr><th>Code</th><th>Service</th><th>Assigned specialties &amp; staff roles</th><th>Token prefix</th><th>Status</th><th>Actions</th></tr></thead>
+      </thead>
       <tbody>
         {% for service in services %}
-        <tr>
-          <td><strong>{{ service.code }}</strong></td>
-          <td>
-            <strong>{{ service.name }}</strong>
-            <details style="margin-top:6px;">
-              <summary style="cursor:pointer;color:var(--pb-teal);font-size:12px;">Edit service</summary>
-              <form action="{{ url_for('admin_view.service_edit', service_id=service.id) }}" method="POST" style="min-width:320px;margin-top:8px;">
-                <label class="pb-form-label" for="service-name-{{ service.id }}">Service name</label>
-                <input class="pb-form-control mb-2" id="service-name-{{ service.id }}" name="name" value="{{ service.name }}" maxlength="80" required>
-                <label class="pb-form-label" for="service-prefix-{{ service.id }}">Token prefix</label>
-                <input class="pb-form-control mb-2" id="service-prefix-{{ service.id }}" name="prefix" value="{{ service.prefix }}" maxlength="2" pattern="[A-Za-z0-9]{1,2}" required>
-                <label class="pb-form-label" for="service-average-{{ service.id }}">Average service time (minutes)</label>
-                <input class="pb-form-control mb-2" id="service-average-{{ service.id }}" name="avg_service_min" type="number" min="1" max="240" value="{{ service.avg_service_min }}" required>
-                <button type="submit" class="btn-pb-primary btn-pb-sm">Save changes</button>
-              </form>
-            </details>
+        {% set current_roles = service.allowed_roles or [] %}
+        <tr class="{{ 'is-inactive' if not service.is_active }}"
+            data-status="{{ 'active' if service.is_active else 'inactive' }}"
+            data-search="{{ service.name | lower }} {{ service.code | lower }}{% for role_value in current_roles %} {{ role_labels.get(role_value, role_value) | lower }}{% endfor %}">
+          <td data-label="Service">
+            <div class="pb-svc-name">{{ service.name }}</div>
+            <div class="pb-svc-meta">
+              Code {{ service.code }} · Prefix {{ service.prefix }} ·
+              <span class="text-nowrap" title="Average time per patient">~{{ service.avg_service_min }} min</span>
+            </div>
           </td>
-          <td style="min-width:240px;">
-            {% set current_roles = service.allowed_roles or [] %}
-            <div class="d-flex flex-wrap gap-1 mb-2">
+
+          <td data-label="Who can call">
+            <div class="pb-chip-list">
               {% for role_value in current_roles %}
-              <form action="{{ url_for('admin_view.service_roles', service_id=service.id) }}" method="POST" style="display:inline;">
+              {% set label = role_labels.get(role_value, role_value) %}
+              <form action="{{ url_for('admin_view.service_roles', service_id=service.id) }}" method="POST"
+                    class="pb-role-chip {{ 'is-specialty' if role_value in specialty_labels }}"
+                    data-confirm="Remove {{ label }} from {{ service.name }}?"
+                    data-confirm-title="Remove access?" data-confirm-button="Remove"
+                    data-confirm-detail="{{ label }} will no longer be able to call patients for this service.">
                 <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="role" value="{{ role_value }}">
-                <span class="pb-badge dark" style="display:inline-flex;align-items:center;gap:4px;">
-                  {{ role_labels.get(role_value, role_value) }}
-                  <button type="submit" title="Remove {{ role_labels.get(role_value, role_value) }}" aria-label="Remove {{ role_labels.get(role_value, role_value) }}"
-                          style="border:0;background:none;color:inherit;padding:0;line-height:1;cursor:pointer;">
-                    <i class="ti ti-x"></i>
-                  </button>
-                </span>
+                <span>{{ label }}</span>
+                <button type="submit" title="Remove {{ label }}" aria-label="Remove {{ label }}">
+                  <i class="ti ti-x" aria-hidden="true"></i>
+                </button>
               </form>
               {% else %}
-              <span class="text-muted" style="font-size:12px;">No specialty or role assigned</span>
+              <span class="pb-svc-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> No one can call this service yet</span>
               {% endfor %}
-            </div>
-            {% set available_roles = role_labels.items() | rejectattr(0, 'in', current_roles) | list %}
-            {% if available_roles %}
-            <form action="{{ url_for('admin_view.service_roles', service_id=service.id) }}" method="POST" class="d-flex gap-1">
-              <input type="hidden" name="action" value="add">
-              <select class="pb-form-control" name="role" aria-label="Specialty or role to add to {{ service.name }}" required style="padding:4px 8px;font-size:12px;">
-                <option value="" disabled selected>Assign…</option>
-                {% for group, is_specialty in [('Medical specialties', true), ('Other staff roles', false)] %}
-                <optgroup label="{{ group }}">
-                  {% for role_value, role_label in available_roles if (role_value in specialty_labels) == is_specialty %}
-                  <option value="{{ role_value }}">{{ role_label }}</option>
+
+              {% set available_roles = role_labels.items() | rejectattr(0, 'in', current_roles) | list %}
+              {% if available_roles %}
+              <form action="{{ url_for('admin_view.service_roles', service_id=service.id) }}" method="POST" class="pb-assign">
+                <input type="hidden" name="action" value="add">
+                <select name="role" aria-label="Specialty or role to add to {{ service.name }}" required>
+                  <option value="" disabled selected>Assign…</option>
+                  {% for group, is_specialty in [('Medical specialties', true), ('Other staff roles', false)] %}
+                  <optgroup label="{{ group }}">
+                    {% for role_value, role_label in available_roles if (role_value in specialty_labels) == is_specialty %}
+                    <option value="{{ role_value }}">{{ role_label }}</option>
+                    {% endfor %}
+                  </optgroup>
                   {% endfor %}
-                </optgroup>
-                {% endfor %}
-              </select>
-              <button type="submit" class="btn-pb-outline" style="padding:4px 10px;" title="Assign"><i class="ti ti-plus"></i></button>
-            </form>
-            {% endif %}
+                </select>
+                <button type="submit" title="Assign" aria-label="Assign to {{ service.name }}"><i class="ti ti-plus" aria-hidden="true"></i></button>
+              </form>
+              {% endif %}
+            </div>
           </td>
-          <td>{{ service.prefix }}</td>
-          <td>
+
+          <td data-label="Status">
             {% if service.is_active %}
             <span class="pb-badge green">Active</span>
             {% else %}
             <span class="pb-badge dark">Inactive</span>
             {% endif %}
           </td>
-          <td style="white-space:nowrap;">
-            <form action="{{ url_for('admin_view.service_status', service_id=service.id) }}" method="POST" style="display:inline;">
-              <input type="hidden" name="action" value="{{ 'deactivate' if service.is_active else 'activate' }}">
-              <button type="submit" class="{{ 'btn-pb-danger' if service.is_active else 'btn-pb-outline' }}" style="padding:6px 10px;">
-                {{ 'Deactivate' if service.is_active else 'Activate' }}
+
+          <td data-label="Actions">
+            <div class="pb-row-actions">
+              <button type="button" class="btn-pb-ghost" data-edit-service
+                      data-action="{{ url_for('admin_view.service_edit', service_id=service.id) }}"
+                      data-name="{{ service.name }}" data-prefix="{{ service.prefix }}" data-avg="{{ service.avg_service_min }}">
+                <i class="ti ti-pencil" aria-hidden="true"></i> Edit
               </button>
-            </form>
-            <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST" style="display:inline;" data-confirm="Do you want to delete {{ service.name }}?"
-                  data-confirm-title="Delete service?" data-confirm-button="Delete"
-                  data-confirm-detail="Only the service is deleted. Patient records and history are kept. This cannot be undone.">
-              <button type="submit" class="btn-pb-danger btn-pb-sm">Delete</button>
-            </form>
+              <form action="{{ url_for('admin_view.service_status', service_id=service.id) }}" method="POST"
+                    {% if service.is_active %}
+                    data-confirm="Deactivate {{ service.name }}?" data-confirm-title="Deactivate service?"
+                    data-confirm-button="Deactivate"
+                    data-confirm-detail="Patients can no longer choose it and staff cannot call it. You can activate it again at any time."
+                    {% endif %}>
+                <input type="hidden" name="action" value="{{ 'deactivate' if service.is_active else 'activate' }}">
+                <button type="submit" class="btn-pb-ghost">
+                  {% if service.is_active %}
+                  <i class="ti ti-player-pause" aria-hidden="true"></i> Deactivate
+                  {% else %}
+                  <i class="ti ti-player-play" aria-hidden="true"></i> Activate
+                  {% endif %}
+                </button>
+              </form>
+              <form action="{{ url_for('admin_view.service_delete', service_id=service.id) }}" method="POST"
+                    data-confirm="Do you want to delete {{ service.name }}?"
+                    data-confirm-title="Delete service?" data-confirm-button="Delete"
+                    data-confirm-detail="Only the service is deleted. Patient records and history are kept. This cannot be undone.">
+                <button type="submit" class="btn-pb-ghost danger" title="Delete {{ service.name }}" aria-label="Delete {{ service.name }}">
+                  <i class="ti ti-trash" aria-hidden="true"></i>
+                </button>
+              </form>
+            </div>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-center py-4 text-muted">No services have been added yet.</td></tr>
+        <tr>
+          <td colspan="4" class="pb-empty">
+            No services yet. Use <strong>New service</strong> to add the first one.
+          </td>
+        </tr>
         {% endfor %}
+        <tr id="service-no-match" hidden>
+          <td colspan="4" class="pb-empty">No services match your search.</td>
+        </tr>
       </tbody>
     </table>
-  </div>
-</section>
+  </section>
 
+  {# ── Medical specialties ──────────────────────────────────────────── #}
+  <section class="pb-card" id="specialties" aria-labelledby="specialties-title">
+    <div class="pb-card-header">
+      <h2 class="pb-card-title" id="specialties-title">Medical specialties</h2>
+      <span class="pb-badge dark">{{ specialties | length }}</span>
+    </div>
+    <div class="pb-card-body">
+      <form method="POST" action="{{ url_for('admin_view.specialty_add') }}">
+        <label class="pb-form-label" for="specialty-name">New specialty</label>
+        <div class="pb-input-row">
+          <input class="pb-form-control" id="specialty-name" name="specialty_name" maxlength="80"
+                 placeholder="e.g. Neurology" required autocomplete="off">
+          <button type="submit" class="btn-pb-primary btn-pb-sm">
+            <i class="ti ti-plus" aria-hidden="true"></i> Add
+          </button>
+        </div>
+      </form>
+
+      <ul class="pb-list" id="specialty-rows">
+        {% for specialty in specialties %}
+        {% set doctors = doctor_counts.get(specialty.id, 0) %}
+        {% set handled = service_counts.get(specialty.code, 0) %}
+        <li>
+          <div>
+            <div class="pb-svc-name">{{ specialty.name }}</div>
+            <div class="pb-svc-meta">
+              {{ doctors }} doctor{{ '' if doctors == 1 else 's' }} · {{ handled }} service{{ '' if handled == 1 else 's' }}
+            </div>
+          </div>
+          {% if doctors %}
+          <span class="pb-svc-meta" title="Change these doctors' specialty before deleting it">
+            <i class="ti ti-lock" aria-hidden="true"></i> In use
+          </span>
+          {% else %}
+          <form action="{{ url_for('admin_view.specialty_delete', specialty_id=specialty.id) }}" method="POST"
+                data-confirm="Do you want to delete {{ specialty.name }}?"
+                data-confirm-title="Delete specialty?" data-confirm-button="Delete"
+                data-confirm-detail="It is also removed from every service. This cannot be undone.">
+            <button type="submit" class="btn-pb-ghost danger" title="Delete specialty {{ specialty.name }}"
+                    aria-label="Delete specialty {{ specialty.name }}">
+              <i class="ti ti-trash" aria-hidden="true"></i>
+            </button>
+          </form>
+          {% endif %}
+        </li>
+        {% else %}
+        <li class="pb-empty">No specialties yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+</div>
+
+{# ── New service ────────────────────────────────────────────────────── #}
+<dialog class="pb-dialog pb-dialog-form" id="service-new-dialog" aria-labelledby="service-new-title">
+  <form method="POST" action="{{ url_for('admin_view.services') }}">
+    <h2 class="pb-dialog-title" id="service-new-title">
+      <i class="ti ti-circle-plus" aria-hidden="true"></i>New service
+    </h2>
+    <div class="pb-form-group">
+      <label class="pb-form-label" for="new-name">Service name</label>
+      <input class="pb-form-control" id="new-name" name="new_name" maxlength="80"
+             placeholder="e.g. Skin Clinic" required autocomplete="off">
+      <p class="pb-field-hint">The queue code and token prefix are chosen automatically; the average time starts at 10 minutes.</p>
+    </div>
+    <fieldset class="pb-form-group">
+      <legend class="pb-form-label">Medical specialties that handle this service</legend>
+      {% if specialty_labels %}
+      <div class="pb-check-grid">
+        {% for role_value, role_label in specialty_labels.items() %}
+        <label class="pb-check">
+          <input type="checkbox" name="specialties" value="{{ role_value }}"> {{ role_label }}
+        </label>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <p class="pb-field-hint">Other staff roles, such as OPD or Pharmacy, can be assigned from the list afterwards.</p>
+    </fieldset>
+    <div class="pb-dialog-actions">
+      <button type="button" class="btn-pb-outline" data-close-dialog>Cancel</button>
+      <button type="submit" class="btn-pb-primary">Add service</button>
+    </div>
+  </form>
+</dialog>
+
+{# ── Edit service (filled in from the row's Edit button) ────────────── #}
+<dialog class="pb-dialog pb-dialog-form" id="service-edit-dialog" aria-labelledby="service-edit-title">
+  <form method="POST" action="">
+    <h2 class="pb-dialog-title" id="service-edit-title">
+      <i class="ti ti-pencil" aria-hidden="true"></i>Edit <span data-slot="name"></span>
+    </h2>
+    <div class="pb-form-group">
+      <label class="pb-form-label" for="edit-name">Service name</label>
+      <input class="pb-form-control" id="edit-name" name="name" maxlength="80" required>
+    </div>
+    <div class="pb-form-row">
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="edit-prefix">Token prefix</label>
+        <input class="pb-form-control" id="edit-prefix" name="prefix" maxlength="2"
+               pattern="[A-Za-z0-9]{1,2}" title="One or two letters or numbers" required>
+      </div>
+      <div class="pb-form-group">
+        <label class="pb-form-label" for="edit-avg">Average service time (minutes)</label>
+        <input class="pb-form-control" id="edit-avg" name="avg_service_min" type="number" min="1" max="240" required>
+      </div>
+    </div>
+    <p class="pb-field-hint">The average time is used for patients' estimated wait.</p>
+    <div class="pb-dialog-actions">
+      <button type="button" class="btn-pb-outline" data-close-dialog>Cancel</button>
+      <button type="submit" class="btn-pb-primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  (() => {
+    // Search and status filter.
+    const search = document.getElementById('service-search');
+    const rows = [...document.querySelectorAll('#service-table tbody tr[data-status]')];
+    const noMatch = document.getElementById('service-no-match');
+    const filters = document.querySelectorAll('[data-filter]');
+    let status = 'all';
+
+    function applyFilter() {
+      const query = search.value.trim().toLowerCase();
+      let shown = 0;
+      rows.forEach(row => {
+        const visible = (status === 'all' || row.dataset.status === status)
+          && (!query || row.dataset.search.includes(query));
+        row.hidden = !visible;
+        if (visible) shown += 1;
+      });
+      noMatch.hidden = shown > 0;
+    }
+
+    if (search) {
+      search.addEventListener('input', applyFilter);
+      filters.forEach(button => button.addEventListener('click', () => {
+        status = button.dataset.filter;
+        filters.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+        applyFilter();
+      }));
+    }
+
+    // One edit dialog serves every row.
+    const dialog = document.getElementById('service-edit-dialog');
+    const form = dialog.querySelector('form');
+    document.querySelectorAll('[data-edit-service]').forEach(button => {
+      button.addEventListener('click', () => {
+        const data = button.dataset;
+        form.action = data.action;
+        dialog.querySelector('[data-slot="name"]').textContent = data.name;
+        document.getElementById('edit-name').value = data.name;
+        document.getElementById('edit-prefix').value = data.prefix;
+        document.getElementById('edit-avg').value = data.avg;
+        dialog.showModal();
+      });
+    });
+  })();
+</script>
 {% endblock %}

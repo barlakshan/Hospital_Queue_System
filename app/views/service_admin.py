@@ -3,6 +3,7 @@
 Registered on the admin blueprint, so the URLs stay under /admin/services.
 """
 import re
+from collections import Counter
 
 from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -167,53 +168,67 @@ def _validated_service_updates(service, form):
 @login_required
 @require_role(*_SERVICE_MANAGERS)
 def services():
+    if request.method == "POST":
+        return _add_service()
+
     services = ServiceType.query.filter_by(is_deleted=False).order_by(
         ServiceType.is_active.desc(), ServiceType.name
     ).all()
-    if request.method == "POST":
-        try:
-            new_name = _validated_service_name(request.form.get("new_name", ""))
-            specialties = list(dict.fromkeys(request.form.getlist("specialties")))
-            if any(role not in _specialty_labels() for role in specialties):
-                raise ValueError("Select valid medical specialties.")
-
-            existing_services = ServiceType.query.all()
-            new_service = ServiceType(
-                code=_service_code(new_name, {service.code for service in existing_services}),
-                name=new_name,
-                prefix=_service_prefix(new_name, {service.prefix for service in existing_services}),
-                avg_service_min=10,
-                allowed_roles=specialties,
-            )
-            db.session.add(new_service)
-            db.session.add(AuditLog(
-                user_id=current_user.id,
-                action="add_service",
-                payload={"service_code": new_service.code, "service_name": new_name,
-                         "allowed_roles": specialties},
-                ip_address=request.remote_addr,
-            ))
-            db.session.commit()
-        except (TypeError, ValueError) as error:
-            db.session.rollback()
-            flash(str(error), "danger")
-            return redirect(url_for("admin_view.services"))
-
-        flash("Service added successfully.", "success")
-        return redirect(url_for("admin_view.services"))
-
+    # One query for specialties feeds every label on the page.
+    specialties = Specialty.query.order_by(Specialty.name).all()
+    specialty_labels = {specialty.code: specialty.name for specialty in specialties}
+    service_counts = Counter(
+        code for service in services for code in set(service.allowed_roles or ()))
     return render_template(
         "admin/services.html",
         services=services,
         active_service_count=sum(service.is_active for service in services),
-        role_labels=_service_role_labels(),
-        specialty_labels=_specialty_labels(),
-        specialties=Specialty.query.order_by(Specialty.id).all(),
+        role_labels={**specialty_labels, **_OTHER_ROLE_LABELS},
+        specialty_labels=specialty_labels,
+        specialties=specialties,
+        service_counts=service_counts,
         doctor_counts=dict(
             db.session.query(User.specialty_id, func.count(User.id))
             .filter(User.specialty_id.isnot(None))
             .group_by(User.specialty_id).all()),
     )
+
+
+def _add_service():
+    try:
+        new_name = _validated_service_name(request.form.get("new_name", ""))
+        specialties = list(dict.fromkeys(request.form.getlist("specialties")))
+        if any(role not in _specialty_labels() for role in specialties):
+            raise ValueError("Select valid medical specialties.")
+
+        existing_services = ServiceType.query.all()
+        new_service = ServiceType(
+            code=_service_code(new_name, {service.code for service in existing_services}),
+            name=new_name,
+            prefix=_service_prefix(new_name, {service.prefix for service in existing_services}),
+            avg_service_min=10,
+            allowed_roles=specialties,
+        )
+        db.session.add(new_service)
+        db.session.add(AuditLog(
+            user_id=current_user.id,
+            action="add_service",
+            payload={"service_code": new_service.code, "service_name": new_name,
+                     "allowed_roles": specialties},
+            ip_address=request.remote_addr,
+        ))
+        db.session.commit()
+    except (TypeError, ValueError) as error:
+        db.session.rollback()
+        flash(str(error), "danger")
+        return redirect(url_for("admin_view.services"))
+
+    if specialties:
+        flash(f"Service {new_name} added.", "success")
+    else:
+        flash(f"Service {new_name} added. No one can call it yet: assign a specialty "
+              "or staff role to it.", "warning")
+    return redirect(url_for("admin_view.services"))
 
 
 @admin_view_bp.post("/specialties")

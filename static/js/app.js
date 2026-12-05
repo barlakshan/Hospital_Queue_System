@@ -56,6 +56,33 @@
   }
 })();
 
+/* ── Dialogs opened from a button ──
+   <button data-open-dialog="some-id"> opens <dialog id="some-id">;
+   a [data-close-dialog] button inside it, Escape, or a click on the
+   backdrop closes it. */
+document.addEventListener('click', event => {
+  const opener = event.target.closest('[data-open-dialog]');
+  if (opener) {
+    const dialog = document.getElementById(opener.dataset.openDialog);
+    if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+    return;
+  }
+  const closer = event.target.closest('[data-close-dialog]');
+  if (closer) {
+    const dialog = closer.closest('dialog');
+    if (dialog) dialog.close();
+    return;
+  }
+  // A click on the dialog element itself, outside its box, is the backdrop.
+  const target = event.target;
+  if (target instanceof HTMLDialogElement && target.open) {
+    const box = target.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right
+      && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) target.close();
+  }
+});
+
 /* ── Sidebar on small screens ── */
 (() => {
   const toggle = document.getElementById('pb-nav-toggle');
